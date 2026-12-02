@@ -5,7 +5,7 @@ fecha: 2026-12-02
 dia_programa: 6
 sentada: completa
 leccion: "[[4. Instrumento/1. Piano/1. Programa de 30 sesiones/06. Día 6 - Escalas G A y B|Día 6 · Escalas G, A y B]]"
-tomas: 4
+tomas: 6
 minutos_grabados: 0.0
 estado: abierta
 fuente: frai-estudio
@@ -32,6 +32,8 @@ Lección: [[4. Instrumento/1. Piano/1. Programa de 30 sesiones/06. Día 6 - Esca
 | 2 | 15:43 | 0:00 | — |  | en cola |
 | 3 | 15:44 | 0:00 | — |  | en cola |
 | 4 | 15:44 | 0:00 | — |  | en cola |
+| 5 | 16:10 | 0:00 | — |  | en cola |
+| 6 | 16:10 | 0:00 | — |  | en cola |
 <!-- estudio-piano: lo de arriba lo escribe el estudio; lo de abajo es tuyo -->
 
 ## Mis notas
