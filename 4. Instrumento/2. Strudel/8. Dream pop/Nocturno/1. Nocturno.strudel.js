@@ -93,20 +93,23 @@ const airLayer = n(`<
   [0 3]*3
   [0 3]*3
   
-  [0 3]*3
-  [0 1]*3
-  [0 6]*3
+  [0 3 3]*5
+  [0 1 1]*6
+  [0 6 6]*6
 
   [0 4]*3
   [0 4]*3
   [0 2]*3
 >`)
-  .legato(0.8)
+  .sustain(1)
+  // .delay(0.6)
+  // .delayfeedback(0.5)
+  // .legato(0.8)
   .release(0.05)
   .chord(FLOATING_CHORDS)
   // .mode("root:c5")
   .voicing()
-  .sound("gm_synth_strings_2");
+  .sound("gm_celesta");
 
 // .mask("<1!9 0!5 1>");
 
@@ -244,7 +247,7 @@ gastado(
   stack(
     // Melody
     // melodia,
-    tremelody,
+    // tremelody,
 
     // Arps
     arpegio,
