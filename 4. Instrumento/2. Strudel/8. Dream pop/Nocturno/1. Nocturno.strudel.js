@@ -99,18 +99,14 @@ const AIR_VOICINGS = [
   "0,5",
 ];
 
-const airLayer = chord(FLOATING_CHORDS)
-  .voicing()
+const airLayer = n(`<
+
+>`)
+  .anchor(chord(FLOATING_CHORDS).rootNotes(2))
+  .scale(MODO)
   .sound("gm_synth_strings_2")
-  .attack(0.15)
-  .hpf(350)
-  .hpq(8)
-  // .gain(0)
-  .vib(5)
-  .vibmod(0.08)
-  .tremolo(5)
-  .tremolodepth(0.6)
-  .velocity(0.4);
+  .velocity(0.3)
+  .mask("<1!9 0!5 1>");
 
 // ── Las notas ───────────────────────────────────────────────────
 // Un compás por línea y un compás por ciclo. La rejilla es de
