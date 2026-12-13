@@ -42,14 +42,6 @@ const BANCO = "RolandCompurhythm78"; // la caja (§2.3): RolandCompurhythm78 · 
 
 const BOCETO = 0; // 1 = en lugar de c.1–15, el boceto en 4/4 de c.53–57 (solo mano izquierda)
 
-let diatonicVoicingByScale = (
-  gradeVoicing,
-  rootNoteIndex,
-  chordsToUse,
-  baseScale,
-) =>
-  n(gradeVoicing).anchor(chordsToUse.rootNotes(rootNoteIndex)).scale(baseScale);
-
 // prettier-ignore
 voicingRegistry.ireal.dictionary.add4 = ['1P 3M 4P 5P'];
 
@@ -88,8 +80,9 @@ const floatingSynth = chord(FLOATING_CHORDS)
   .velocity(0.4)
   .mask("<1!9 0!5 1>");
 
-
 const airLayer = n(`<
+  ~
+
   [0,2]
   [0,4]
   [0,2]
@@ -100,8 +93,6 @@ const airLayer = n(`<
   [0,3]
   [0,3]
   
-  [0,5]
-  [0,3]
   [0,2]
   [0,1]
   [0,6]
@@ -110,12 +101,12 @@ const airLayer = n(`<
   [0,3]
   [0,7]
 >`)
-  .chord(FLOATING_CHORDS)
-  .mode("root:c5")
-  ,voicing()
-  .sound("gm_synth_strings_2")
+  .chords(FLOATING_CHORDS)
+  // .mode("root:c5")
+  .voicing()
+  .sound("gm_synth_strings_2");
 
-  // .mask("<1!9 0!5 1>");
+// .mask("<1!9 0!5 1>");
 
 // ── Las notas ───────────────────────────────────────────────────
 // Un compás por línea y un compás por ciclo. La rejilla es de
@@ -269,6 +260,6 @@ gastado(
     anchorBass,
 
     // Air layer
-    airlayer
+    airlayer,
   ).room(SALA),
 );
