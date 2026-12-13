@@ -110,8 +110,8 @@ const airLayer = n(`<
   // .gain(0)
   // .mode("root:c5")
   .voicing()
-  .sound("gm_celesta")
-  .velocity(0.3);
+  .sound("vibraphone")
+  .velocity(0.4);
 
 // .mask("<1!9 0!5 1>");
 
