@@ -247,10 +247,10 @@ gastado(
   stack(
     // Melody
     // melodia,
-    // tremelody,
+    tremelody,
 
     // Arps
-    // arpegio,
+    arpegio,
 
     // Drums: Old box machine
     CAJAS[CAJA].bank(BANCO),
