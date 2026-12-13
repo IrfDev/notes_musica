@@ -51,8 +51,8 @@ const FLOATING_CHORDS =
   "<~ Bb Abm Ao F7sus Bb Bb6 Abadd4 F7 Bbm Ch7 C7 Fm F7 Bb9>";
 
 const anchorBass = chord(FLOATING_CHORDS)
-  .rootNotes(2)
-  .sound("triangle")
+  .rootNotes(1)
+  .sound("gm_pad_sweep")
   .lpf(350)
   .vibmod(0.5);
 // .velocity(0.5);
@@ -93,9 +93,9 @@ const airLayer = n(`<
   [0 3]*3
   [0 3]*3
   
-  [0 3 3]*5
-  [0 1 1]*6
-  [0 6 6]*6
+  [0 3 3]*3
+  [0 1 1]*3
+  [0 6 6]*3
 
   [0 4]*3
   [0 4]*3
@@ -105,8 +105,9 @@ const airLayer = n(`<
   // .delay(0.6)
   // .delayfeedback(0.5)
   // .legato(0.8)
-  .release(0.05)
+  // .release(0.05)
   .chord(FLOATING_CHORDS)
+  .gain(0)
   // .mode("root:c5")
   .voicing()
   .sound("gm_celesta");
@@ -250,7 +251,7 @@ gastado(
     // tremelody,
 
     // Arps
-    arpegio,
+    // arpegio,
 
     // Drums: Old box machine
     CAJAS[CAJA].bank(BANCO),
