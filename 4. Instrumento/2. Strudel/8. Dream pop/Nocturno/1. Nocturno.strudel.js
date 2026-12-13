@@ -83,25 +83,26 @@ const floatingSynth = chord(FLOATING_CHORDS)
 const airLayer = n(`<
   ~
 
-  [0 2]
-  [0 4]
-  [0 2]
-  [0 5]
+  [0 2]*3
+  [0 4]*3
+  [0 2]*3
+  [0 5]*3
 
-  [0 2]
-  [0 5]
-  [0 3]
-  [0 3]
+  [0 2]*3
+  [0 5]*3
+  [0 3]*3
+  [0 3]*3
   
-  [0 3]
-  [0 1]
-  [0 6]
+  [0 3]*3
+  [0 1]*3
+  [0 6]*3
 
-  [0 4]
-  [0 4]
-  [0 2]
+  [0 4]*3
+  [0 4]*3
+  [0 2]*3
 >`)
-  .struct("x!8")
+  .legato(0.8)
+  .release(0.05)
   .chord(FLOATING_CHORDS)
   // .mode("root:c5")
   .voicing()
