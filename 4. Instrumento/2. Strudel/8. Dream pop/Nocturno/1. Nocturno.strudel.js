@@ -53,7 +53,7 @@ const FLOATING_CHORDS =
 const anchorBass = chord(FLOATING_CHORDS)
   .rootNotes(1)
   .sound("gm_pad_sweep")
-  .lpf(350)
+  // .lpf(350)
   .vibmod(0.5);
 // .velocity(0.5);
 
@@ -101,7 +101,8 @@ const airLayer = n(`<
   [0 4]*3
   [0 2]*3
 >`)
-  .sustain(1)
+  .release(1)
+  .legato(0.8)
   .lpf(350)
   .chord(FLOATING_CHORDS)
   // .gain(0)
@@ -246,10 +247,10 @@ gastado(
   stack(
     // Melody
     // melodia,
-    tremelody,
+    // tremelody,
 
     // Arps
-    arpegio,
+    // arpegio,
 
     // Drums: Old box machine
     CAJAS[CAJA].bank(BANCO),
