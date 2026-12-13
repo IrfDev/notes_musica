@@ -100,7 +100,10 @@ const AIR_VOICINGS = [
 ];
 
 const airLayer = n(`<
-
+  [0,2]
+  [0,3]
+  [0,4]
+  [0,5]
 >`)
   .anchor(chord(FLOATING_CHORDS).rootNotes(2))
   .scale(MODO)
