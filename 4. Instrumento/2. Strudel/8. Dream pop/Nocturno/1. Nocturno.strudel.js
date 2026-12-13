@@ -88,28 +88,34 @@ const floatingSynth = chord(FLOATING_CHORDS)
   .velocity(0.4)
   .mask("<1!9 0!5 1>");
 
-const AIR_VOICINGS = [
-  // M3era mayor
-  "0,2",
-  // 4ta justa
-  "0,3",
-  // 5ta justa
-  "0,4",
-  // 6ta mayor
-  "0,5",
-];
 
 const airLayer = n(`<
   [0,2]
-  [0,3]
   [0,4]
+  [0,2]
   [0,5]
+
+  [0,2]
+  [0,5]
+  [0,3]
+  [0,3]
+  
+  [0,5]
+  [0,3]
+  [0,2]
+  [0,1]
+  [0,6]
+
+  [0,4]
+  [0,3]
+  [0,7]
 >`)
-  .anchor(chord(FLOATING_CHORDS).rootNotes(2))
-  .scale(MODO)
+  .chord(FLOATING_CHORDS)
+  .mode("root:c5")
+  ,voicing()
   .sound("gm_synth_strings_2")
-  .velocity(0.3)
-  .mask("<1!9 0!5 1>");
+
+  // .mask("<1!9 0!5 1>");
 
 // ── Las notas ───────────────────────────────────────────────────
 // Un compás por línea y un compás por ciclo. La rejilla es de
@@ -254,12 +260,15 @@ gastado(
     CAJAS[CAJA].bank(BANCO),
 
     // beating synth
-    beatingSynth,
+    // beatingSynth,
 
     // // Floating synth
-    floatingSynth,
+    // floatingSynth,
 
     // Bass
     anchorBass,
+
+    // Air layer
+    airlayer
   ).room(SALA),
 );
