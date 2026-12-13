@@ -88,6 +88,19 @@ const floatingSynth = chord(FLOATING_CHORDS)
   .velocity(0.4)
   .mask("<1!9 0!5 1>");
 
+const airLayer = chord(FLOATING_CHORDS)
+  .voicing()
+  .sound("gm_synth_strings_2")
+  .attack(0.15)
+  .hpf(350)
+  .hpq(8)
+  // .gain(0)
+  .vib(5)
+  .vibmod(0.08)
+  .tremolo(5)
+  .tremolodepth(0.6)
+  .velocity(0.4);
+
 // ── Las notas ───────────────────────────────────────────────────
 // Un compás por línea y un compás por ciclo. La rejilla es de
 // semicorcheas, 24 por compás de 12/8: @2 = corchea, @4 = negra,
