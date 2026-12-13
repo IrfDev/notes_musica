@@ -93,9 +93,9 @@ const airLayer = n(`<
   [0 3]*3
   [0 3]*3
   
-  [0 3 3]*3
-  [0 1 1]*3
-  [0 6 6]*3
+  ~
+  ~
+  ~
 
   [0 4]*3
   [0 4]*3
@@ -107,10 +107,11 @@ const airLayer = n(`<
   // .legato(0.8)
   // .release(0.05)
   .chord(FLOATING_CHORDS)
-  .gain(0)
+  // .gain(0)
   // .mode("root:c5")
   .voicing()
-  .sound("gm_celesta");
+  .sound("gm_celesta")
+  .velocity(0.3);
 
 // .mask("<1!9 0!5 1>");
 
@@ -223,15 +224,15 @@ const melodia = note(compases(MD)).s(MELODIA).sustain("<1!9 1.2!4 1.5!2>");
 
 const tremelody = stack(
   // Left and up
-  melodia
-    .add(note("<0!6 -0.2!3 -0.3!3 -0.2!2 0>"))
-    .pan(0.2)
-    .delay(0.2)
-    .delaysync(1 / 4)
-    .delayfeedback(0.1)
-    .room(0.5)
-    .orbit(2)
-    .velocity(0.7),
+  // melodia
+  //   .add(note("<0!6 -0.2!3 -0.3!3 -0.2!2 0>"))
+  //   .pan(0.2)
+  //   .delay(0.2)
+  //   .delaysync(1 / 4)
+  //   .delayfeedback(0.1)
+  //   .room(0.5)
+  //   .orbit(2)
+  //   .velocity(0.7),
   melodia.add(note(0.1)).pan(0.8),
 );
 
@@ -248,10 +249,10 @@ gastado(
   stack(
     // Melody
     // melodia,
-    // tremelody,
+    tremelody,
 
     // Arps
-    // arpegio,
+    arpegio,
 
     // Drums: Old box machine
     CAJAS[CAJA].bank(BANCO),
