@@ -88,6 +88,17 @@ const floatingSynth = chord(FLOATING_CHORDS)
   .velocity(0.4)
   .mask("<1!9 0!5 1>");
 
+const AIR_VOICINGS = [
+  // M3era mayor
+  "0,2",
+  // 4ta justa
+  "0,3",
+  // 5ta justa
+  "0,4",
+  // 6ta mayor
+  "0,5",
+];
+
 const airLayer = chord(FLOATING_CHORDS)
   .voicing()
   .sound("gm_synth_strings_2")
