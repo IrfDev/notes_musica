@@ -25,8 +25,11 @@ const HASTA = 15; // último. Para quedarte en un pedazo: DESDE = 10, HASTA = 14
 const MELODIA = "piano"; // mano derecha. Prueba (§3.3, §7.4): organ_full · gm_epiano1 ·
 //   vibraphone · gm_voice_oohs · triangle · square
 //   gm_electric_guitar_clean · gm_synth_strings_2 · pulse
-const ARPEGIO = "gm_synth_strings_2"; // mano izquierda. Prueba (§3.3, §6.1): organ_8inch · piano1 ·
+const ARPEGIO = "piano1"; // mano izquierda. Prueba (§3.3, §6.1): organ_8inch · piano1 ·
 //   gm_electric_guitar_clean · gm_synth_strings_2 · pulse
+
+//
+const BASS = "pulse";
 
 const VIBRATO = 0; // 1 = el temblor de órgano viejo (§3.1). Solo en sintes y samples, no en gm_*
 const ECO = 0.1; // eco del arpegio (§6.1, §8.3): 0 = seco · .3–.5 = cada nota vuelve un pulso después
@@ -55,13 +58,20 @@ voicingRegistry.ireal.dictionary.add4 = ['1P 3M 4P 5P'];
 const FLOATING_CHORDS =
   "<~ Bb Abm Ao F7sus Bb Bb6 Abadd4 F7 Bbm Ch7 C7 Fm F7 Bb9>";
 
+const anchorBass = chord(FLOATING_CHORDS)
+  .rootNotes(2)
+  .sound("triangle")
+  .lpf(350)
+  .vibmod(0.5);
+// .velocity(0.5);
+
 const beatingSynth = chord(FLOATING_CHORDS)
   .voicing()
   .struct("<~ [x!12]!9 [x!12]!5 x>")
   .sustain(0.3)
   .velocity("<~ [0.5 0.8]*6!11 [0.8 1]*6!2 1>")
-  .sound("gm_synth_strings_2")
-  .velocity(0);
+  .sound("gm_synth_strings_2");
+// .velocity(0);
 // .mask("<0!6 1!9>");
 
 const floatingSynth = chord(FLOATING_CHORDS)
@@ -70,13 +80,13 @@ const floatingSynth = chord(FLOATING_CHORDS)
   .attack(0.15)
   .hpf(350)
   .hpq(8)
-  .gain(0)
+  // .gain(0)
   .vib(5)
   .vibmod(0.08)
   .tremolo(5)
   .tremolodepth(0.6)
-  .velocity(0.5);
-// .mask("<1!9 0!5 1>");
+  .velocity(0.4)
+  .mask("<1!9 0!5 1>");
 
 // ── Las notas ───────────────────────────────────────────────────
 // Un compás por línea y un compás por ciclo. La rejilla es de
@@ -177,30 +187,33 @@ const compases = (lista) => cat(...lista.slice(DESDE - 1, HASTA));
 const tiembla = (p) => (VIBRATO ? p.vib(5).vibmod(0.08) : p);
 const gastado = (p) => (CINTA ? p.lpf(3500).crush(11) : p);
 
-const melodia = note(compases(MD))
-  .s(MELODIA)
-  .vib("<0.08!9 0!3 0.15!3>")
-  .lpf(2000)
-  .decay(1)
-  .sustain("<0!9 1!4 1.5!2>")
-  // .penv(0.5)
-  // .pattack(0.12)
-  // .vibmod(0.08)
-  // .delay(0.3)
-  // .delaysync(1 / 4)
-  // .delayfeedback(0.4)
-  .room(0.9);
+const melodia = note(compases(MD)).s(MELODIA).sustain("<1!9 1.2!4 1.5!2>");
+// .decay(0.5)
+// .pattack(0.12)
+// .vibmod(0.08);
+// .delay(0.3)
+
+// .room(0.9);
 
 const tremelody = stack(
   // Left and up
-  melodia.add(note("<0!6 -0.2!3 -0.3!3 -0.2!2 0>")).pan(0.2),
+  melodia
+    .add(note("<0!6 -0.2!3 -0.3!3 -0.2!2 0>"))
+    .pan(0.2)
+    .delay(0.2)
+    .delaysync(1 / 4)
+    .delayfeedback(0.1)
+    .room(0.5)
+    .orbit(2)
+    .velocity(0.7),
   melodia.add(note(0.1)).pan(0.8),
 );
 
-const arpegio = tiembla(note(compases(MI)).s(ARPEGIO))
-  .delay("<0!6 0.3!4 0.5!5>")
-  .delaysync(3 / 16)
-  .delayfeedback("<0!6 0.25!4 0.5!5>")
+const arpegio = note(compases(MI))
+  .s(ARPEGIO)
+  // .delay("<0!6 0.3!4 0.5!5>")
+  // .delaysync(3 / 16)
+  // .delayfeedback("<0!6 0.25!4 0.5!5>")
   .room(0.5);
 // .tremolosync(8)
 // .tremolodepth(0.7);
@@ -218,9 +231,12 @@ gastado(
     CAJAS[CAJA].bank(BANCO),
 
     // beating synth
-    // beatingSynth,
+    beatingSynth,
 
     // // Floating synth
     floatingSynth,
+
+    // Bass
+    anchorBass,
   ).room(SALA),
 );
