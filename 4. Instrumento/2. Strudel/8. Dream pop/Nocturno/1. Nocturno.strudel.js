@@ -83,25 +83,26 @@ const floatingSynth = chord(FLOATING_CHORDS)
 const airLayer = n(`<
   ~
 
-  [0,2]
-  [0,4]
-  [0,2]
-  [0,5]
+  [0 2]
+  [0 4]
+  [0 2]
+  [0 5]
 
-  [0,2]
-  [0,5]
-  [0,3]
-  [0,3]
+  [0 2]
+  [0 5]
+  [0 3]
+  [0 3]
   
-  [0,2]
-  [0,1]
-  [0,6]
+  [0 3]
+  [0 1]
+  [0 6]
 
-  [0,4]
-  [0,3]
-  [0,7]
+  [0 4]
+  [0 4]
+  [0 2]
 >`)
-  .chords(FLOATING_CHORDS)
+  .struct("x!8")
+  .chord(FLOATING_CHORDS)
   // .mode("root:c5")
   .voicing()
   .sound("gm_synth_strings_2");
@@ -260,6 +261,6 @@ gastado(
     anchorBass,
 
     // Air layer
-    airlayer,
+    airLayer,
   ).room(SALA),
 );
