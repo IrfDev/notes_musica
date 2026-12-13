@@ -90,7 +90,7 @@ const airLayer = n(`<
 
   [0 2]*3
   [0 5]*3
-  [0 3]*3
+  [0 3]*4
   [0 3]*3
   
   ~
@@ -102,16 +102,13 @@ const airLayer = n(`<
   [0 2]*3
 >`)
   .sustain(1)
-  // .delay(0.6)
-  // .delayfeedback(0.5)
-  // .legato(0.8)
-  // .release(0.05)
+  .lpf(350)
   .chord(FLOATING_CHORDS)
   // .gain(0)
   // .mode("root:c5")
   .voicing()
   .sound("vibraphone")
-  .velocity(0.4);
+  .velocity(0.3);
 
 // .mask("<1!9 0!5 1>");
 
