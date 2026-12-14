@@ -83,7 +83,7 @@ const floatingSynth = n("[1,2]")
   // Filters
   .hpf(1000)
   .hpq(5)
-  .velocity(0.6);
+  .gain(0.2);
 
 const airLayer = n(`<
   ~
@@ -261,7 +261,7 @@ gastado(
     CAJAS[CAJA].bank(BANCO),
 
     // beating synth
-    // beatingSynth,
+    beatingSynth,
 
     // // Floating synth
     floatingSynth,
