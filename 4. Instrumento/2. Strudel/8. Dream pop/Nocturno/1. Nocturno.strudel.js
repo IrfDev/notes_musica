@@ -61,9 +61,9 @@ const beatingSynth = chord(FLOATING_CHORDS)
   .voicing()
   .struct("<~ [x!12]!9 [x!12]!5 x>")
   .release(0.8)
-  .velocity("<~ [0.5 0.8]*6!11 [0.8 1]*6!2 1>")
+  .velocity("<~ [0.5 0.8]*6!8  [0.8 1]*6!6 0.6>")
   .sound("gm_synth_strings_2")
-  .gain(0.5);
+  .gain(0.3);
 
 const floatingSynth = chord(FLOATING_CHORDS)
   .voicing()
