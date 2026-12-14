@@ -63,7 +63,7 @@ const beatingSynth = chord(FLOATING_CHORDS)
   .release(0.8)
   .velocity("<~ [0.5 0.8]*6!8 [0.3 0.5]*6!3 [0.8 1]*6!2 0.6>")
   .sound("gm_synth_strings_2")
-  .gain(0.3);
+  .gain(0.2);
 
 const floatingSynth = n("[1,2]")
   .chord(FLOATING_CHORDS)
@@ -83,7 +83,7 @@ const floatingSynth = n("[1,2]")
   // Filters
   .hpf(1000)
   .hpq(5)
-  .gain(0.2);
+  .gain(0.3);
 
 const airLayer = n(`<
   ~
@@ -252,10 +252,10 @@ gastado(
   stack(
     // Melody
     // melodia,
-    // tremelody,
+    tremelody,
 
     // Arps
-    // arpegio,
+    arpegio,
 
     // Drums: Old box machine
     CAJAS[CAJA].bank(BANCO),
@@ -270,6 +270,6 @@ gastado(
     anchorBass,
 
     // Air layer
-    // airLayer,
+    airLayer,
   ).room(SALA),
 );
