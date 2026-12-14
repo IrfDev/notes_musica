@@ -256,10 +256,10 @@ gastado(
     CAJAS[CAJA].bank(BANCO),
 
     // beating synth
-    // beatingSynth,
+    beatingSynth,
 
     // // Floating synth
-    // floatingSynth,
+    floatingSynth,
 
     // Bass
     anchorBass,
