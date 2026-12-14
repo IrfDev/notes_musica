@@ -53,18 +53,17 @@ const FLOATING_CHORDS =
 const anchorBass = chord(FLOATING_CHORDS)
   .rootNotes(1)
   .sound("gm_pad_sweep")
-  // .lpf(350)
+  .lpf(350)
   .vibmod(0.5);
 // .velocity(0.5);
 
 const beatingSynth = chord(FLOATING_CHORDS)
   .voicing()
   .struct("<~ [x!12]!9 [x!12]!5 x>")
-  .sustain(0.3)
+  .release(0.8)
   .velocity("<~ [0.5 0.8]*6!11 [0.8 1]*6!2 1>")
-  .sound("gm_synth_strings_2");
-// .velocity(0);
-// .mask("<0!6 1!9>");
+  .sound("gm_synth_strings_2")
+  .gain(0.5);
 
 const floatingSynth = chord(FLOATING_CHORDS)
   .voicing()
@@ -259,7 +258,7 @@ gastado(
     beatingSynth,
 
     // // Floating synth
-    floatingSynth,
+    // floatingSynth,
 
     // Bass
     anchorBass,
