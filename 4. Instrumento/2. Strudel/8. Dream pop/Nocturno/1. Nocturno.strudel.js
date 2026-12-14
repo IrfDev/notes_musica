@@ -83,9 +83,7 @@ const floatingSynth = n("[1,2]")
   // Filters
   .hpf(1000)
   .hpq(5)
-  .crush(11)
-  .velocity(1);
-// .mask("<0!5 1!7>");
+  .velocity(0.6);
 
 const airLayer = n(`<
   ~
