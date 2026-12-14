@@ -84,6 +84,7 @@ const floatingSynth = n("[1,2]")
   .hpf(1000)
   .hpq(5)
   .pan(-0.4)
+  .velocity("<~ ~!5 1!7 ~!2>")
   .gain(0.3);
 
 const airLayer = n(`<
