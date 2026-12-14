@@ -73,10 +73,11 @@ const floatingSynth = n("[1,2]")
   .hpf(1000)
   .hpq(5)
   // .gain(0)
-  .vib(0.08)
+  .vib(5)
   .vibmod(0.08)
-  .tremolo(5)
-  .tremolodepth(0.6)
+  .tremolo(4)
+  .tremolodepth(0.3)
+  ..tremolosync(8)
   .velocity(1);
 // .mask("<0!5 1!7>");
 
