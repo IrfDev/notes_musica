@@ -68,16 +68,22 @@ const beatingSynth = chord(FLOATING_CHORDS)
 const floatingSynth = n("[1,2]")
   .chord(FLOATING_CHORDS)
   .voicing()
+  // Sound
   .sound("organ_full")
-  .attack(0.15)
-  .hpf(1000)
-  .hpq(5)
-  // .gain(0)
+  // ADSR
+  .attack(1)
+  .release(0.8)
+
+  // Vibrating
   .vib(5)
   .vibmod(0.08)
   .tremolo(4)
   .tremolodepth(0.3)
-  ..tremolosync(8)
+  .tremolosync(8)
+  // Filters
+  .hpf(1000)
+  .hpq(5)
+  .crush(11)
   .velocity(1);
 // .mask("<0!5 1!7>");
 
