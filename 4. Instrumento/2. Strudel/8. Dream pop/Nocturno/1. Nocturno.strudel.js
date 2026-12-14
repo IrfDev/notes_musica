@@ -65,7 +65,8 @@ const beatingSynth = chord(FLOATING_CHORDS)
   .sound("gm_synth_strings_2")
   .gain(0.3);
 
-const floatingSynth = chord(FLOATING_CHORDS)
+const floatingSynth = n("[1,2]")
+  .chord(FLOATING_CHORDS)
   .voicing()
   .sound("gm_synth_choir")
   .attack(0.15)
@@ -77,7 +78,7 @@ const floatingSynth = chord(FLOATING_CHORDS)
   .tremolo(5)
   .tremolodepth(0.6)
   .velocity(0.4)
-  .mask("<1!9 0!5 1>");
+  .mask("<0!8 1!7>");
 
 const airLayer = n(`<
   ~
@@ -246,7 +247,7 @@ gastado(
   stack(
     // Melody
     // melodia,
-    tremelody,
+    // tremelody,
 
     // Arps
     arpegio,
@@ -255,15 +256,15 @@ gastado(
     CAJAS[CAJA].bank(BANCO),
 
     // beating synth
-    beatingSynth,
+    // beatingSynth,
 
     // // Floating synth
-    // floatingSynth,
+    floatingSynth,
 
     // Bass
     anchorBass,
 
     // Air layer
-    airLayer,
+    // airLayer,
   ).room(SALA),
 );
