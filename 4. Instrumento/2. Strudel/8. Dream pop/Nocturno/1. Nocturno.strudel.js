@@ -59,9 +59,9 @@ const anchorBass = chord(FLOATING_CHORDS)
 
 const beatingSynth = chord(FLOATING_CHORDS)
   .voicing()
-  .struct("<~ [x!12]!9 [x!12]!5 x>")
+  .struct("<~ [x!12]!5 ~!6 [x!12]!2 x>")
   .release(0.8)
-  .velocity("<~ [0.5 0.8]*6!8  [0.8 1]*6!6 0.6>")
+  .velocity("<~ [0.5 0.8]*6!8  [0.8 1]*6!5 0.6>")
   .sound("gm_synth_strings_2")
   .gain(0.3);
 
