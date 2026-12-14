@@ -78,7 +78,7 @@ const floatingSynth = n("[1,2]")
   .tremolo(5)
   .tremolodepth(0.6)
   .velocity(0.4)
-  .mask("<0!8 1!7>");
+  .mask("<0!5 1!7>");
 
 const airLayer = n(`<
   ~
