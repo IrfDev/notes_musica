@@ -102,6 +102,13 @@ cuanto git versiona, los `19.2`, `21.11` y `3era iteración` sobran.
 4. **Todo archivo tiene nombre.** Nada de `Untitled score`.
 5. Cuando dos cosas distintas comparten nombre legítimamente, **las separa la
    fecha**: `Voicing - escalas menores - 2025-06-01`.
+6. **Lo que sale de un Strudel lleva ` - strudel`**: `Nocturno - strudel.mscz`.
+   Lo escribe `./_scripts/exportar-strudel.py` desde la `fuente` de la obra, y es
+   un derivado, como el `.musicxml`: el próximo export lo reemplaza. Para seguir
+   la pieza en MuseScore, guárdala con otro nombre. Si la editas sin cambiarle el
+   nombre, el script lo nota (lleva una huella en *Propiedades del proyecto*) y
+   no la pisa sin `--forzar`. Detalle en
+   [[4. Instrumento/2. Strudel/README#Exportar a MIDI, MuseScore y SoundCraft|Strudel]].
 
 ## El modelo de versionado
 

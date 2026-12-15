@@ -153,6 +153,42 @@ en `8. Setup/3. Configuraciones/Cakewalk Sonar/`. Evalúa cada archivo con este 
 (`.motor/exportar.js`), así que las notas son las que suenan aquí, con `voicing()`, swing y
 velocidades incluidos. Qué sale y cómo se usa en Sonar: [[0. Cakewalk Sonar#Arpegiador]].
 
+## Exportar a MIDI, MuseScore y SoundCraft
+
+Un strudel entero, capa por capa, a tres sitios. Cada capa (lo que suena con un mismo `.s()`, o un mismo
+canal de `.midi()`) es una pista con el nombre de la variable que la produce: `arpegio`, `anchorBass`…
+Toda la percusión va junta, en el canal 10.
+
+```bash
+./_scripts/exportar-strudel.py --obra nocturno              # la fuente de la obra, a los tres
+./_scripts/exportar-strudel.py "<archivo>.strudel.js"       # cualquier strudel
+./_scripts/exportar-strudel.py <archivo> --mid              # solo uno: --mid, --musescore, --soundcraft
+./_scripts/exportar-strudel.py <archivo> --comprobar        # qué escribiría, sin escribir
+```
+
+| Sale | Dónde | Git |
+|---|---|---|
+| `.mid`, lo que suena tal cual | `render/<nombre>.mid`, junto al strudel | no |
+| partitura de MuseScore | `7. Partituras/2. Composiciones/<nombre> - strudel.mscz` y su `.musicxml` | sí |
+| sesión de SoundCraft | `render/<nombre>.scraft`, junto al strudel | no |
+
+- **Un ciclo es un compás.** La métrica sale de `--compas 12/8`, o de `metrica` de la obra si el strudel
+  es su `fuente`, o es 4/4. El tempo sale de `setcpm`. El largo es lo que tarda el patrón en repetirse
+  (con `arrange()`, la pieza entera), o `--ciclos N`.
+- **La partitura** solo se escribe para la fuente de una obra, o con `--destino "7. Partituras/…"`. Sale
+  sin el azar en el tiempo (`.late(rand…)`, `.nudge(rand…)`): un rasgueo humanizado es un acorde.
+  MuseScore reparte las voces, las ligaduras y los instrumentos (por el programa de General MIDI).
+- **SoundCraft** solo está en fry: una pista de instrumento por capa (el sinte sustractivo; la percusión,
+  la caja de ritmos), con tempo, compás y tonalidad. En la Mac se salta y lo dice.
+- **No pisa tus ediciones.** La partitura y la sesión llevan una *huella* (en las propiedades del
+  `.mscz` y en el comentario de la primera pista). Si las cambiaste después de exportar, volver a
+  exportar las salta y lo dice; para trabajar sobre ellas, guárdalas con otro nombre. `--forzar` las pisa.
+- **Funciona igual en la Mac y en fry.** Evalúa con este Strudel (los paquetes del `package-lock.json`,
+  instalados la primera vez en `~/.cache/musica-strudel/`, fuera de la bóveda). En fry, Node viene de
+  nvm y MuseScore es el AppImage de `~/Applications`; el script los encuentra aunque el shell no los cargue.
+- El evaluador vive en `_scripts/strudel/`, no en `.motor/`: LiveSync no lleva carpetas con punto, y
+  tiene que llegar a fry.
+
 ## VS Code
 
 `.vscode/` trae:

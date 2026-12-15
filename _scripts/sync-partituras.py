@@ -17,6 +17,7 @@ Uso:
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,10 +26,36 @@ from pathlib import Path
 
 BOVEDA = Path(__file__).resolve().parent.parent
 PARTITURAS = BOVEDA / "7. Partituras"
-if sys.platform == "win32":
-    MSCORE = Path(r"C:\Program Files\MuseScore 4\bin\MuseScore4.exe")
-else:
-    MSCORE = Path("/Applications/MuseScore 4.app/Contents/MacOS/mscore")
+
+
+def buscar_musescore() -> Path:
+    """$MSCORE si está; si no, el de cada sistema. En Linux (fry) es el AppImage de
+    ~/Applications, o un mscore del PATH."""
+    if os.environ.get("MSCORE"):
+        return Path(os.environ["MSCORE"])
+    if sys.platform == "win32":
+        return Path(r"C:\Program Files\MuseScore 4\bin\MuseScore4.exe")
+    if sys.platform == "darwin":
+        return Path("/Applications/MuseScore 4.app/Contents/MacOS/mscore")
+    for nombre in ("mscore4portable", "mscore", "musescore4", "musescore"):
+        if shutil.which(nombre):
+            return Path(shutil.which(nombre))
+    appimages = sorted((Path.home() / "Applications").glob("MuseScore*.AppImage"))
+    return appimages[-1] if appimages else Path("mscore")
+
+
+def entorno_musescore() -> dict:
+    """En Linux, MuseScore convierte sin ventana con la plataforma offscreen de Qt. Hacen
+    falta las dos variables: MuseScore pisa QT_QPA_PLATFORM con xcb salvo que
+    MU_QT_QPA_PLATFORM diga otra cosa (comprobado en fry con el AppImage 4.7.7, 2026-12-14).
+    Sin ellas, por SSH no arranca (y el plugin xcb pide libxcb-cursor0, que fry no tiene)."""
+    entorno = dict(os.environ)
+    if sys.platform.startswith("linux"):
+        entorno["QT_QPA_PLATFORM"] = entorno["MU_QT_QPA_PLATFORM"] = "offscreen"
+    return entorno
+
+
+MSCORE = buscar_musescore()
 
 # Carpetas que nunca se convierten
 EXCLUIR = {".mscbackup", "_legacy"}
@@ -75,7 +102,8 @@ def convertir(trabajos, verbose):
     try:
         proc = subprocess.run([str(MSCORE), "-j", job_path],
                               capture_output=True, text=True, check=False,
-                              encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace",
+                              env=entorno_musescore())
     finally:
         os.unlink(job_path)
 
