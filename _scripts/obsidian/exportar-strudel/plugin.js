@@ -1,0 +1,351 @@
+// Exportar Strudel: el plugin de Obsidian de _scripts/exportar-strudel.py.
+//
+// No hace nada que el script no haga: lo corre en un shell de login (para que encuentre python3, node
+// y MuseScore como en la terminal) y muestra lo que dice. Lo carga main.js, el cargador instalado en
+// .obsidian/plugins/exportar-strudel/. Cómo se usa: 4. Instrumento/2. Strudel/README.md, sección
+// «Exportar a MIDI, MuseScore y SoundCraft».
+'use strict';
+
+const { Modal, FuzzySuggestModal, Notice, Platform } = require('obsidian');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const SCRIPT = '_scripts/exportar-strudel.py';
+const OBRA = /^3\. Composiciones\/([^/]+)\//;
+const FICHA = /^3\. Composiciones\/([^/]+)\/0\. Obra\.md$/;
+
+const MODOS = {
+	todo: { nombre: 'Exportar', args: [] },
+	mid: { nombre: 'Solo MIDI', args: ['--mid'] },
+	comprobar: { nombre: 'Comprobar', args: ['--comprobar'] },
+	forzar: { nombre: 'Forzar…', args: ['--forzar'], confirmar: true },
+};
+
+// Las líneas del informe final que nombran un archivo: «  nuevo    4. Instrumento/…/render/Nocturno.mid».
+const LINEA_ARCHIVO = /^ {2}(nuevo|cambia|igual|escrito) +(\S.*?)\s*$/;
+
+// ------------------------------------------------------------------ qué exportar
+
+function nombreDe(ruta) {
+	return path.posix.basename(ruta).replace(/(\.strudel)?\.js$/, '');
+}
+
+function fuenteDeObra(carpeta, fm) {
+	const fuente = String((fm && fm.fuente) || '');
+	if (!/\.js$/.test(fuente)) {
+		return { error: `${carpeta} no tiene un strudel como fuente (formato: ${(fm && fm.formato) || 'sin formato'})` };
+	}
+	return { etiqueta: (fm && fm.titulo) || carpeta, args: [fuente] };
+}
+
+function fichaDe(app, carpeta) {
+	const ficha = app.vault.getAbstractFileByPath(`3. Composiciones/${carpeta}/0. Obra.md`);
+	const cache = ficha && app.metadataCache.getFileCache(ficha);
+	return (cache && cache.frontmatter) || {};
+}
+
+/** Lo que se exporta desde una nota: el strudel mismo, o la fuente de la obra en cuya carpeta está. */
+function objetivoDeNota(app, ruta) {
+	if (/\.js$/.test(ruta)) return { etiqueta: nombreDe(ruta), args: [ruta] };
+	const m = OBRA.exec(ruta);
+	return m ? fuenteDeObra(m[1], fichaDe(app, m[1])) : null;
+}
+
+/** El bloque ```exportar-strudel```: líneas «clave: valor», todas opcionales. */
+function objetivoDeBloque(app, texto, rutaNota) {
+	const campos = {};
+	for (const linea of texto.split('\n')) {
+		const limpia = linea.trim();
+		if (!limpia || limpia.startsWith('#')) continue;
+		const m = /^(archivo|obra|compas|ciclos|destino)\s*:\s*(.*)$/.exec(limpia);
+		if (!m) return { error: `no entiendo «${limpia}». Claves: archivo, obra, compas, ciclos, destino` };
+		campos[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, '$2');
+	}
+	let objetivo;
+	if (campos.archivo) {
+		let ruta = campos.archivo;
+		const enlace = /^\[\[([^|\]]+)(\|[^\]]*)?\]\]$/.exec(ruta);
+		if (enlace) {
+			const destino = app.metadataCache.getFirstLinkpathDest(enlace[1], rutaNota);
+			if (!destino) return { error: `no encuentro ${ruta}` };
+			ruta = destino.path;
+		}
+		objetivo = { etiqueta: nombreDe(ruta), args: [ruta] };
+	} else if (campos.obra) {
+		objetivo = { etiqueta: campos.obra, args: ['--obra', campos.obra] };
+	} else {
+		objetivo = objetivoDeNota(app, rutaNota) || {
+			error: 'no sé qué strudel exportar: escribe «archivo: <ruta>» u «obra: <nombre>» en el bloque, ' +
+				'o ponlo en una nota de 3. Composiciones/',
+		};
+	}
+	if (objetivo.error) return objetivo;
+	for (const clave of ['compas', 'ciclos', 'destino']) {
+		if (campos[clave]) objetivo.args.push('--' + clave, campos[clave]);
+	}
+	return objetivo;
+}
+
+/** Para elegir a mano: primero las obras con strudel, después todos los .strudel.js, el más reciente arriba. */
+function candidatos(app) {
+	const obras = [];
+	for (const archivo of app.vault.getMarkdownFiles()) {
+		const m = FICHA.exec(archivo.path);
+		if (!m) continue;
+		const objetivo = fuenteDeObra(m[1], fichaDe(app, m[1]));
+		if (!objetivo.error) obras.push(Object.assign(objetivo, { texto: `${objetivo.etiqueta} · obra · ${objetivo.args[0]}` }));
+	}
+	const strudels = app.vault.getFiles()
+		.filter((f) => f.path.endsWith('.strudel.js') && !/(^|\/)(node_modules|render)\//.test(f.path))
+		.sort((a, b) => b.stat.mtime - a.stat.mtime)
+		.map((f) => ({ etiqueta: nombreDe(f.path), args: [f.path], texto: f.path }));
+	return obras.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta)).concat(strudels);
+}
+
+// ------------------------------------------------------------------ correr el script
+
+function cita(arg) {
+	return /^[\w./=:-]+$/.test(arg) ? arg : `"${arg}"`;
+}
+
+function shellDeLogin() {
+	return process.env.SHELL || (Platform.isMacOS ? '/bin/zsh' : '/bin/bash');
+}
+
+/** Corre el script como en la terminal. Devuelve el proceso; al terminar llama fin(código, error). */
+function correr(base, args, escribir, fin) {
+	// «exec python3 "$@"»: los argumentos van tal cual, sin pasar por las comillas del shell.
+	const proceso = spawn(shellDeLogin(), ['-l', '-c', 'exec python3 "$@"', 'exportar-strudel', SCRIPT, ...args], {
+		cwd: base,
+		env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' }),
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
+	proceso.stdout.setEncoding('utf8');
+	proceso.stderr.setEncoding('utf8');
+	proceso.stdout.on('data', escribir);
+	proceso.stderr.on('data', escribir);
+	let terminado = false;
+	const terminar = (codigo, error) => {
+		if (!terminado) {
+			terminado = true;
+			fin(codigo, error);
+		}
+	};
+	proceso.on('error', (error) => terminar(null, error));
+	proceso.on('close', (codigo) => terminar(codigo, null));
+	return proceso;
+}
+
+/** Los archivos que el informe dice que escribió (o que ya estaban iguales) y que existen. */
+function archivosDelInforme(base, salida) {
+	const vistos = new Map();
+	for (const linea of salida.split('\n')) {
+		const m = LINEA_ARCHIVO.exec(linea);
+		if (m && fs.existsSync(path.join(base, m[2]))) vistos.set(m[2], m[1]);
+	}
+	return [...vistos].map(([ruta, estado]) => ({ ruta, estado }));
+}
+
+function electron() {
+	try {
+		return require('electron');
+	} catch (e) {
+		return null;
+	}
+}
+
+// ------------------------------------------------------------------ ventanas
+
+class Salida extends Modal {
+	constructor(plugin, objetivo, modo) {
+		super(plugin.app);
+		this.plugin = plugin;
+		this.objetivo = objetivo;
+		this.modo = modo;
+		this.texto = '';
+		this.construida = false;
+		this.terminada = false;
+	}
+
+	onOpen() {
+		if (this.construida) return; // se cerró mientras corría y se volvió a abrir
+		this.construida = true;
+		const base = this.app.vault.adapter.getBasePath();
+		const args = [...this.objetivo.args, ...this.modo.args];
+		this.titleEl.setText(`${this.modo.nombre.replace('…', '')} · ${this.objetivo.etiqueta}`);
+		const c = this.contentEl;
+		c.addClass('exportar-strudel-salida');
+		c.createDiv({ cls: 'exportar-strudel-comando', text: ['./' + SCRIPT, ...args].map(cita).join(' ') });
+		this.pre = c.createEl('pre');
+		this.estado = c.createDiv({ cls: 'exportar-strudel-estado', text: 'Corriendo…' });
+		this.lista = c.createDiv({ cls: 'exportar-strudel-archivos' });
+		const botones = c.createDiv({ cls: 'modal-button-container' });
+		this.detener = botones.createEl('button', { text: 'Detener', cls: 'mod-warning' });
+		this.detener.addEventListener('click', () => this.proceso && this.proceso.kill());
+		botones.createEl('button', { text: 'Cerrar', cls: 'mod-cta' }).addEventListener('click', () => this.close());
+
+		this.plugin.exportando = this;
+		this.proceso = correr(base, args, (trozo) => this.escribir(trozo), (codigo, error) => this.fin(base, codigo, error));
+	}
+
+	escribir(trozo) {
+		this.texto += trozo;
+		this.pre.setText(this.texto);
+		this.pre.scrollTop = this.pre.scrollHeight;
+	}
+
+	fin(base, codigo, error) {
+		this.terminada = true;
+		this.plugin.exportando = null;
+		this.detener.remove();
+		let resumen;
+		if (error) resumen = `No pude correr el script: ${error.message}`;
+		else if (codigo === 0) resumen = this.modo === MODOS.comprobar ? 'Listo: no se escribió nada.' : 'Listo.';
+		else if (codigo === null) resumen = 'Detenido.';
+		else resumen = `Falló (código ${codigo}): el error está al final de la salida.`;
+		this.estado.setText(resumen);
+		this.estado.toggleClass('mod-error', codigo !== 0);
+		if (codigo === 0 && this.modo !== MODOS.comprobar) this.listar(base);
+		if (!this.containerEl.isConnected) new Notice(`Exportar Strudel · ${this.objetivo.etiqueta}: ${resumen}`, 8000);
+	}
+
+	listar(base) {
+		const shell = (electron() || {}).shell;
+		for (const { ruta, estado } of archivosDelInforme(base, this.texto)) {
+			const fila = this.lista.createDiv({ cls: 'exportar-strudel-archivo' });
+			fila.createSpan({ cls: 'exportar-strudel-marca', text: estado });
+			fila.createSpan({ text: ruta });
+			if (!shell) continue;
+			const absoluta = path.join(base, ruta);
+			fila.createEl('button', { text: 'Abrir' }).addEventListener('click', () => shell.openPath(absoluta));
+			fila.createEl('button', { text: 'Mostrar' }).addEventListener('click', () => shell.showItemInFolder(absoluta));
+		}
+	}
+}
+
+class Confirmar extends Modal {
+	constructor(app, objetivo, seguir) {
+		super(app);
+		this.objetivo = objetivo;
+		this.seguir = seguir;
+	}
+
+	onOpen() {
+		this.titleEl.setText('¿Pisar tus ediciones?');
+		this.contentEl.createEl('p', {
+			text: `Con --forzar se reescriben la partitura y la sesión de ${this.objetivo.etiqueta} aunque las hayas ` +
+				'cambiado en MuseScore o en SoundCraft. La sesión de SoundCraft no está en git: lo que hayas hecho ahí ' +
+				'se pierde. La partitura solo se recupera si está en un commit.',
+		});
+		const botones = this.contentEl.createDiv({ cls: 'modal-button-container' });
+		botones.createEl('button', { text: 'Cancelar' }).addEventListener('click', () => this.close());
+		botones.createEl('button', { text: 'Forzar', cls: 'mod-warning' }).addEventListener('click', () => {
+			this.close();
+			this.seguir();
+		});
+	}
+}
+
+class Elegir extends FuzzySuggestModal {
+	constructor(plugin, modo) {
+		super(plugin.app);
+		this.plugin = plugin;
+		this.modo = modo;
+		this.setPlaceholder(`${MODOS[modo].nombre.replace('…', '')}: ¿qué strudel?`);
+	}
+
+	getItems() {
+		return candidatos(this.app);
+	}
+
+	getItemText(item) {
+		return item.texto;
+	}
+
+	onChooseItem(item) {
+		ejecutar(this.plugin, item, this.modo);
+	}
+}
+
+function ejecutar(plugin, objetivo, modo) {
+	if (objetivo.error) {
+		new Notice('Exportar Strudel: ' + objetivo.error, 10000);
+		return;
+	}
+	if (plugin.exportando) {
+		new Notice('Exportar Strudel: ya hay una exportación corriendo');
+		plugin.exportando.open();
+		return;
+	}
+	const abrir = () => new Salida(plugin, { etiqueta: objetivo.etiqueta, args: [...objetivo.args] }, MODOS[modo]).open();
+	if (MODOS[modo].confirmar) new Confirmar(plugin.app, objetivo, abrir).open();
+	else abrir();
+}
+
+function desdeLaNota(plugin, modo) {
+	const activa = plugin.app.workspace.getActiveFile();
+	const objetivo = activa && objetivoDeNota(plugin.app, activa.path);
+	if (objetivo && !objetivo.error) return ejecutar(plugin, objetivo, modo);
+	if (objetivo) new Notice('Exportar Strudel: ' + objetivo.error, 8000);
+	new Elegir(plugin, modo).open();
+}
+
+// ------------------------------------------------------------------ el bloque y los comandos
+
+function dibujarBloque(plugin, texto, el, ctx) {
+	el.addClass('exportar-strudel-bloque');
+	const objetivo = objetivoDeBloque(plugin.app, texto, ctx.sourcePath);
+	if (objetivo.error) {
+		el.createDiv({ cls: 'exportar-strudel-error', text: 'Exportar Strudel: ' + objetivo.error });
+		return;
+	}
+	el.createDiv({ cls: 'exportar-strudel-objetivo', text: `${objetivo.etiqueta} · ${objetivo.args.map(cita).join(' ')}` });
+	const botones = el.createDiv({ cls: 'exportar-strudel-botones' });
+	for (const [clave, modo] of Object.entries(MODOS)) {
+		const boton = botones.createEl('button', { text: modo.nombre, cls: clave === 'todo' ? 'mod-cta' : clave === 'forzar' ? 'mod-warning' : '' });
+		boton.addEventListener('click', () => ejecutar(plugin, objetivo, clave));
+	}
+}
+
+const CSS = `
+.exportar-strudel-salida pre { max-height: 50vh; overflow: auto; font-size: var(--font-smallest); white-space: pre; user-select: text; }
+.exportar-strudel-comando { font-family: var(--font-monospace); font-size: var(--font-smallest); color: var(--text-muted); user-select: text; }
+.exportar-strudel-estado { font-weight: var(--font-semibold); margin: .5em 0; }
+.exportar-strudel-estado.mod-error, .exportar-strudel-error { color: var(--text-error); }
+.exportar-strudel-archivo { display: flex; gap: .5em; align-items: center; font-size: var(--font-smaller); margin: .2em 0; }
+.exportar-strudel-archivo span:nth-child(2) { flex: 1; font-family: var(--font-monospace); word-break: break-all; }
+.exportar-strudel-marca { color: var(--text-muted); min-width: 4.5em; }
+.exportar-strudel-bloque { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: .6em .8em; }
+.exportar-strudel-objetivo { font-size: var(--font-smaller); color: var(--text-muted); margin-bottom: .5em; word-break: break-all; }
+.exportar-strudel-botones { display: flex; flex-wrap: wrap; gap: .5em; }
+`;
+
+function cargar(plugin) {
+	plugin.exportando = null;
+	if (typeof document !== 'undefined') {
+		const estilo = document.createElement('style');
+		estilo.textContent = CSS;
+		document.head.appendChild(estilo);
+		plugin.register(() => estilo.remove());
+	}
+	plugin.addCommand({ id: 'exportar', name: 'Exportar el strudel de esta nota (MIDI, MuseScore, SoundCraft)', callback: () => desdeLaNota(plugin, 'todo') });
+	plugin.addCommand({ id: 'solo-mid', name: 'Exportar solo el MIDI', callback: () => desdeLaNota(plugin, 'mid') });
+	plugin.addCommand({ id: 'comprobar', name: 'Comprobar qué exportaría, sin escribir nada', callback: () => desdeLaNota(plugin, 'comprobar') });
+	plugin.addCommand({ id: 'forzar', name: 'Exportar pisando ediciones (--forzar)', callback: () => desdeLaNota(plugin, 'forzar') });
+	plugin.addCommand({ id: 'elegir', name: 'Elegir qué strudel exportar', callback: () => new Elegir(plugin, 'todo').open() });
+	plugin.addCommand({
+		id: 'recargar',
+		name: 'Recargar el plugin (después de un cambio en plugin.js)',
+		callback: async () => {
+			const id = plugin.manifest.id;
+			await plugin.app.plugins.disablePlugin(id);
+			await plugin.app.plugins.enablePlugin(id);
+			new Notice('Exportar Strudel: recargado');
+		},
+	});
+	plugin.addRibbonIcon('music', 'Exportar Strudel', () => desdeLaNota(plugin, 'todo'));
+	plugin.registerMarkdownCodeBlockProcessor('exportar-strudel', (texto, el, ctx) => dibujarBloque(plugin, texto, el, ctx));
+}
+
+module.exports = { cargar, objetivoDeNota, objetivoDeBloque, candidatos, correr, archivosDelInforme };

@@ -1,0 +1,9 @@
+{
+	"id": "exportar-strudel",
+	"name": "Exportar Strudel",
+	"version": "1.0.0",
+	"minAppVersion": "1.4.0",
+	"description": "Corre _scripts/exportar-strudel.py desde Obsidian: un strudel, capa por capa, a MIDI, MuseScore y SoundCraft.",
+	"author": "Bóveda de música",
+	"isDesktopOnly": true
+}
