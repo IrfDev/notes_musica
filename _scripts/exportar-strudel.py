@@ -32,6 +32,10 @@ Uso:
     ./_scripts/exportar-strudel.py <archivo> --compas 3/4 --ciclos 42
     ./_scripts/exportar-strudel.py <archivo> --musescore --destino "7. Partituras/4. Cursos/Dream pop"
     ./_scripts/exportar-strudel.py <archivo> --comprobar    # dice qué escribiría, sin escribir nada
+    ./_scripts/exportar-strudel.py --instalar-obsidian      # el plugin «Exportar Strudel» en esta bóveda
+
+Desde Obsidian lo corre el plugin «Exportar Strudel» (_scripts/obsidian/exportar-strudel/): comandos en
+la paleta, un bloque ```exportar-strudel``` con botones, y una ventana con lo que dice este script.
 
 Necesita Node (en fry viene de nvm; se busca solo aunque el shell no lo cargue). La primera vez instala
 los paquetes de Strudel en ~/.cache/musica-strudel/, fuera de la bóveda. MuseScore y soundcraft-cli se
@@ -98,9 +102,10 @@ DESTINO = opcion('--destino')
 COMPROBAR = bandera('--comprobar')
 FORZAR = bandera('--forzar')
 PEDIDOS = {s for s in ('mid', 'musescore', 'soundcraft') if bandera('--' + s)}
+INSTALAR = bandera('--instalar-obsidian')
 if any(a.startswith('--') for a in args):
     sys.exit('opción desconocida: %s (ver --help)' % next(a for a in args if a.startswith('--')))
-if bandera('-h') or not (args or OBRA):
+if bandera('-h') or not (args or OBRA or INSTALAR):
     sys.exit(__doc__)
 
 
@@ -194,8 +199,10 @@ def armadura(texto):
 
 
 def buscar_node():
-    """node y npm: los del PATH, o los de nvm (en fry, nvm solo se carga en zsh interactivo)."""
-    node = shutil.which('node')
+    """node y npm: los del PATH, los de Homebrew (Obsidian en la Mac arranca con un PATH corto) o los
+    de nvm (en fry, nvm solo se carga en zsh interactivo)."""
+    node = shutil.which('node') or next(
+        (str(p) for p in (Path('/opt/homebrew/bin/node'), Path('/usr/local/bin/node')) if p.exists()), None)
     if node:
         return Path(node), Path(shutil.which('npm') or Path(node).with_name('npm'))
     versiones = sorted(Path.home().glob('.nvm/versions/node/v*/bin/node'),
@@ -612,8 +619,36 @@ def main():
         print('\n(--comprobar: no se escribió nada)')
 
 
+def instalar_obsidian():
+    """El cargador del plugin en .obsidian/plugins/exportar-strudel/. El plugin de verdad
+    (_scripts/obsidian/exportar-strudel/plugin.js) se queda en la bóveda, que es lo que viaja con git y
+    LiveSync: el cargador lo lee de ahí cada vez que Obsidian carga el plugin."""
+    origen = SCRIPTS / 'obsidian' / 'exportar-strudel'
+    config = BOVEDA / '.obsidian'
+    if not config.is_dir():
+        raise Fallo('esta bóveda no tiene .obsidian/: ábrela una vez en Obsidian')
+    destino = config / 'plugins' / 'exportar-strudel'
+    for nombre in ('manifest.json', 'main.js'):
+        nuevo = (origen / nombre).read_bytes()
+        viejo = (destino / nombre).read_bytes() if (destino / nombre).exists() else None
+        print('  %-8s %s' % ('igual' if viejo == nuevo else 'nuevo' if viejo is None else 'cambia',
+                             relativa(destino / nombre)))
+        if viejo != nuevo and not COMPROBAR:
+            destino.mkdir(parents=True, exist_ok=True)
+            (destino / nombre).write_bytes(nuevo)
+    lista = config / 'community-plugins.json'
+    activos = json.loads(lista.read_text(encoding='utf-8')) if lista.exists() else []
+    if COMPROBAR:
+        print('\n(--comprobar: no se escribió nada)')
+    elif 'exportar-strudel' in activos:
+        print('\nYa está activo. Con Obsidian abierto, «Exportar Strudel: recargar el plugin» lo pone al día.')
+    else:
+        print('\nFalta activarlo en Obsidian: Ajustes → Plugins de la comunidad → recargar la lista '
+              '(el botón de flechas) → Exportar Strudel.')
+
+
 if __name__ == '__main__':
     try:
-        main()
+        instalar_obsidian() if INSTALAR else main()
     except Fallo as e:
         sys.exit('ERROR: %s' % e)
