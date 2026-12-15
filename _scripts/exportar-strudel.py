@@ -10,17 +10,20 @@ va junta, en el canal 10, con las notas de General MIDI.
 
 Un ciclo es un compás. La métrica sale, en este orden, de --compas, de `metrica` de la obra (si el
 strudel es la `fuente` de una obra de 3. Composiciones/) o es 4/4. El tempo sale de setcpm. El largo es
-lo que tarda el patrón en repetirse (hasta 64 compases), o --ciclos.
+lo que tarda el patrón en repetirse (hasta 256 compases; con arrange(), la pieza entera), o --ciclos.
 
 Qué sale (el nombre es el `titulo` de la obra, o el del archivo sin número):
 
     .mid        <carpeta del strudel>/render/<nombre>.mid           lo que suena, tal cual (git no)
-    MuseScore   7. Partituras/2. Composiciones/<nombre> - strudel.mscz  (+ .musicxml, con sync-partituras)
+    MuseScore   7. Partituras/2. Composiciones/<nombre> - strudel.mscz  (+ su .musicxml al lado)
     SoundCraft  <carpeta del strudel>/render/<nombre>.scraft        una pista de instrumento por capa (git no)
 
 La partitura sale de un MIDI aparte, con el azar en el tiempo quitado (.late(rand…), .nudge(rand…)), y
-solo se escribe para la fuente de una obra, o con --destino. Un .mscz con cambios sin commit no se pisa
-(serían tus ediciones en MuseScore) salvo con --forzar.
+solo se escribe para la fuente de una obra, o con --destino (una carpeta de 7. Partituras/).
+
+La partitura y la sesión llevan una huella (un metaTag del .mscz, el comentario de la primera pista de la
+sesión). Si cambiaron desde que se exportaron (tus ediciones en MuseScore o en SoundCraft), no se pisan:
+se dice, y --forzar las pisa. Para seguir trabajando sobre ellas, guárdalas con otro nombre.
 
 Uso:
     ./_scripts/exportar-strudel.py <archivo.strudel.js>     # todo lo que se pueda en esta máquina
@@ -574,12 +577,13 @@ def main():
     print('  compás    %d/%d · %d compases · negra = %s · un ciclo = un compás'
           % (metrica[0], metrica[1], ciclos, ('%.2f' % bpm).rstrip('0').rstrip('.')))
     print('  capas')
+    ancho = max(len(parte['nombre']) for parte, *_ in resumen)
     for parte, canal, prog, n in resumen:
         timbre = 'percusión' if prog is None else 'GM %d %s' % (prog, GM[prog])
         suena = (', '.join(sorted({e['nota'] for e in parte['eventos']})) if parte['bateria']
                  else parte['sonido'] or parte['clave'])
-        print('    %-16s canal %2d · %-28s · %4d notas · suena %s%s' % (
-            parte['nombre'], canal + 1, timbre, n, suena, ' (%s)' % parte['banco'] if parte['banco'] else ''))
+        print('    %-*s  canal %2d · %-28s · %4d notas · suena %s%s' % (
+            ancho, parte['nombre'], canal + 1, timbre, n, suena, ' (%s)' % parte['banco'] if parte['banco'] else ''))
     if sonido['sin_nota']:
         print('  ojo: %d eventos sin altura (un sonido sin note/n con escala) no salen' % sonido['sin_nota'])
 

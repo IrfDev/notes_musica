@@ -48,7 +48,7 @@ def entorno_musescore() -> dict:
     """En Linux, MuseScore convierte sin ventana con la plataforma offscreen de Qt. Hacen
     falta las dos variables: MuseScore pisa QT_QPA_PLATFORM con xcb salvo que
     MU_QT_QPA_PLATFORM diga otra cosa (comprobado en fry con el AppImage 4.7.7, 2026-12-14).
-    Sin ellas, por SSH no arranca, y en el escritorio xcb pide libxcb-cursor0."""
+    Sin ellas, por SSH no arranca (y el plugin xcb pide libxcb-cursor0, que fry no tiene)."""
     entorno = dict(os.environ)
     if sys.platform.startswith("linux"):
         entorno["QT_QPA_PLATFORM"] = entorno["MU_QT_QPA_PLATFORM"] = "offscreen"
