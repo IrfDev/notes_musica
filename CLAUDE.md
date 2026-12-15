@@ -474,6 +474,6 @@ Todas las herramientas:
 ./_scripts/strudel-a-arp.py              # strudels de 2. Strudel/6. Arpegiadores/ → .ARP (arpegiador de Sonar) y .mid al lado
 ./_scripts/pieza-strudel.py              # une los Strudel de producción de una obra en pieza.strudel.js, la pieza entera (hoy, Louise)
 ./_scripts/generar-chatgpt.py            # fuentes de los proyectos de ChatGPT (8. Setup/6. ChatGPT/<proyecto>/.fuentes/)
-./_scripts/exportar-strudel.py          # un strudel, capa por capa → .mid, partitura de MuseScore y sesión de SoundCraft (en fry)
+./_scripts/exportar-strudel.py           # un strudel, capa por capa → .mid, partitura de MuseScore y sesión de SoundCraft (en fry)
 ./_scripts/configurar-git.sh             # activa el diff musical (una vez por clon)
 ```
