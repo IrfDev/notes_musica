@@ -121,6 +121,8 @@ let final
 try {
   ;({ pattern: final } = await evaluate(codigo, transpiler))
 } catch (err) {
+  // El transpilador da este error cuando la última línea no es una expresión (comentada, o una const).
+  if (/without body expression/.test(err.message)) fallar('el archivo no toca nada: no tiene bloques $: y su última línea no es un patrón')
   fallar(`Strudel no pudo evaluarlo: ${err.message}`)
 }
 const total = bloques.length ? stack(...bloques) : final
@@ -179,21 +181,21 @@ for (const h of consultar(total)) {
   })
 }
 
-// Qué variables producen cada capa: las que, solas, suenan solo a esa capa. Gana la última definida
-// (la que envuelve a las otras: `tremelody` sobre `melodia`).
+// Qué variables producen cada capa: las que, solas, suenan a esa capa y nada más, con todas sus notas
+// (`hats` no nombra a la batería si el bombo viene de otra variable). Gana la última definida: la que
+// envuelve a las otras, `tremelody` sobre `melodia`.
 for (const nombre of nombres) {
   const p = variables?.[nombre]
   if (!(p instanceof Pattern)) continue
-  let claves
+  let haps
   try {
-    claves = new Set(consultar(p).map((h) => clave(typeof h.value === 'object' && h.value !== null ? h.value : {})))
+    haps = consultar(p)
   } catch {
     continue
   }
-  if (claves.size === 1) {
-    const [k] = claves
-    partes.get(k)?.variables.push(nombre)
-  }
+  const claves = new Set(haps.map((h) => clave(typeof h.value === 'object' && h.value !== null ? h.value : {})))
+  const [k] = claves
+  if (claves.size === 1 && partes.get(k)?.eventos.length === haps.length) partes.get(k).variables.push(nombre)
 }
 for (const p of partes.values()) {
   p.nombre = p.variables.at(-1) ?? (p.bateria ? 'batería' : p.clave)

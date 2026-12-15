@@ -37,6 +37,7 @@ buscan como en sync-partituras.py; lo que no esté en esta máquina se salta y s
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -46,7 +47,9 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+import zipfile
 from fractions import Fraction
+from xml.sax.saxutils import escape
 from pathlib import Path
 
 BOVEDA = Path(__file__).resolve().parent.parent
@@ -59,8 +62,8 @@ DESTINO_OBRAS = PARTITURAS / '2. Composiciones'
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'musica-strudel'
 
 PPQ = 480                   # ticks por negra
-CICLOS_CONSULTA = 128       # se busca la repetición en los primeros 128 ciclos
-PERIODO_MAX = 64
+CICLOS_CONSULTA = 512       # se busca la repetición en los primeros 512 ciclos
+PERIODO_MAX = 256           # una pieza entera con arrange() cabe de sobra
 
 # ================================================================ argumentos
 
@@ -173,14 +176,16 @@ QUINTAS_MENOR = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'
 
 
 def armadura(texto):
-    """'Si♭ mayor' → (-2, 0); None si no se entiende."""
+    """'Si♭ mayor' → (-2, 0, 'Bb major'): alteraciones, menor y nombre en inglés; None si no se entiende."""
     m = re.fullmatch(r'\s*(do|re|mi|fa|sol|la|si)\s*([♭b♯#]?)\s+(mayor|menor)\s*', (texto or '').lower())
     if not m:
         return None
     raiz = NOTAS_ES[m.group(1)] + {'♭': 'b', 'b': 'b', '♯': '#', '#': '#'}.get(m.group(2), '')
     menor = m.group(3) == 'menor'
     tabla = QUINTAS_MENOR if menor else QUINTAS_MAYOR
-    return (tabla.index(raiz) - 7, int(menor)) if raiz in tabla else None
+    if raiz not in tabla:
+        return None
+    return tabla.index(raiz) - 7, int(menor), '%s %s' % (raiz, 'minor' if menor else 'major')
 
 # ================================================================ Strudel
 
@@ -231,17 +236,22 @@ def evaluar(node, carpeta, strudel, ciclos, partitura):
 
 
 def periodo(datos):
-    """Cuántos ciclos tarda en repetirse todo (sin la velocidad, que puede ser aleatoria)."""
-    eventos = [(i, Fraction(e['t']).limit_denominator(9600), e['nota'], Fraction(e['dur']).limit_denominator(9600))
-               for i, p in enumerate(datos['partes']) for e in p['eventos']]
+    """Cuántos ciclos tarda en repetirse todo. Se mide sobre la evaluación de partitura (sin azar en el
+    tiempo) y sin la velocidad, que puede ser aleatoria."""
     consultados = datos['ciclos']
+    ciclos = [[] for _ in range(consultados)]
+    for i, p in enumerate(datos['partes']):
+        for e in p['eventos']:
+            t = Fraction(e['t']).limit_denominator(9600)
+            c = int(t)
+            if 0 <= c < consultados:
+                ciclos[c].append((i, t - c, str(e['nota']), Fraction(e['dur']).limit_denominator(9600)))
+    ciclos = [tuple(sorted(c)) for c in ciclos]
     for p in range(1, min(PERIODO_MAX, consultados // 2) + 1):
-        def tramo(k):
-            return sorted((i, t - k * p, n, d) for i, t, n, d in eventos if k * p <= t < (k + 1) * p)
-        base = tramo(0)
-        if all(tramo(k) == base for k in range(1, consultados // p)):
+        if all(ciclos[c] == ciclos[c - p] for c in range(p, consultados)):
             return p
-    raise Fallo('no se repite en %d compases: dale el largo con --ciclos' % PERIODO_MAX)
+    raise Fallo('no se repite en %d compases (¿hay azar en las notas?): dale el largo con --ciclos'
+                % min(PERIODO_MAX, consultados // 2))
 
 # ================================================================ MIDI
 
@@ -339,7 +349,7 @@ def midi(datos, titulo, metrica, clave, ciclos):
                  (0, 1, meta(0x51, struct.pack('>I', round(60_000_000 / bpm))[1:])),
                  (0, 2, meta(0x58, bytes([num, den.bit_length() - 1, 36 if den == 8 and num % 3 == 0 else 24, 8])))]
     if clave:
-        conductor.append((0, 3, meta(0x59, struct.pack('>bB', *clave))))
+        conductor.append((0, 3, meta(0x59, struct.pack('>bB', *clave[:2]))))
     conductor.append((largo, 9, meta(0x06, b'fin')))
     pistas = [pista(conductor)]
     resumen = []
@@ -362,28 +372,63 @@ def midi(datos, titulo, metrica, clave, ciclos):
     return data, bpm, resumen
 
 # ================================================================ salidas
-
+# Lo que este script escribe lleva una huella: el sha256 de su contenido con la huella en blanco. Si al
+# volver a exportar el archivo ya no coincide con su huella, alguien lo cambió (tus ediciones en
+# MuseScore o en SoundCraft) y no se pisa sin --forzar. No depende de git ni de la máquina: la huella
+# viaja dentro del archivo.
 
 informe = []
+MARCA = 'exportar-strudel:'
+HUELLA = re.compile(r'exportar-strudel:[0-9a-f]*')
+
+
+def huella(texto, normalizar=lambda t: t):
+    return hashlib.sha256(normalizar(HUELLA.sub(MARCA, texto)).encode('utf-8')).hexdigest()[:16]
+
+
+def poner_huella(texto, normalizar=lambda t: t):
+    """El texto con su huella escrita en la marca (tiene que traer exactamente una) y la huella."""
+    if len(HUELLA.findall(texto)) != 1:
+        raise Fallo('no encuentro dónde poner la huella')
+    h = huella(texto, normalizar)
+    return HUELLA.sub(MARCA + h, texto), h
+
+
+def colocar(destino, data, nueva, existente, normalizar=lambda t: t):
+    """Escribe data en destino, salvo que sea igual o que el que ya está haya cambiado desde que se
+    exportó. existente: el texto del archivo que ya está (None si no hay)."""
+    etiqueta = relativa(destino)
+    if existente is not None:
+        m = HUELLA.search(existente)
+        guardada = m.group(0)[len(MARCA):] if m else ''
+        actual = huella(existente, normalizar)
+        if guardada != actual and not FORZAR:
+            motivo = 'no lo escribió este script' if not guardada else 'cambió desde que se exportó'
+            informe.append(('salta', '%s: %s (¿tus ediciones?). Guárdalo con otro nombre, o --forzar '
+                            'para pisarlo' % (etiqueta, motivo)))
+            return False
+        if actual == nueva:
+            informe.append(('igual', etiqueta))
+            return False
+    informe.append(('nuevo' if existente is None else 'cambia', etiqueta))
+    if not COMPROBAR:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(data)
+    return True
 
 
 def guardar(ruta, data):
+    """Para el .mid, que no se edita: se escribe si cambió."""
     viejo = ruta.read_bytes() if ruta.exists() else None
     if viejo == data:
         informe.append(('igual', relativa(ruta)))
-        return False
+        return
     informe.append(('nuevo' if viejo is None else 'cambia', relativa(ruta)))
     if not COMPROBAR:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_bytes(data)
-    return True
 
-
-def sin_commit(ruta):
-    """True si el archivo tiene cambios que git no guarda (o git no lo conoce)."""
-    r = subprocess.run(['git', '-c', 'core.quotePath=false', 'status', '--porcelain', '--', str(ruta)],
-                       cwd=BOVEDA, capture_output=True, text=True)
-    return r.returncode == 0 and bool(r.stdout.strip())
+# ---------------------------------------------------------------- MuseScore
 
 
 def sync_partituras():
@@ -393,35 +438,69 @@ def sync_partituras():
     return modulo
 
 
-def musescore(data_partitura, destino):
+# MuseScore pone en cada importación ids nuevos (<eid>), la fecha y la máquina: no son música.
+RUIDO_MSCX = re.compile(r'^\s*(<eid>.*</eid>|<metaTag name="(creationDate|platform)">.*</metaTag>|'
+                        r'<programVersion>.*</programVersion>|<programRevision>.*</programRevision>)\s*\n',
+                        re.M)
+
+
+def normalizar_mscx(texto):
+    return RUIDO_MSCX.sub('', texto)
+
+
+def mscx(data):
+    """(nombre, texto) del .mscx de un .mscz, o None si no se puede leer."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            nombre = next(n for n in z.namelist() if n.endswith('.mscx') and '/' not in n)
+            return nombre, z.read(nombre).decode('utf-8')
+    except (zipfile.BadZipFile, StopIteration, UnicodeDecodeError):
+        return None
+
+
+def mscz_con_huella(data, origen):
+    """El .mscz con un metaTag exportarStrudel: de dónde salió y la huella."""
+    nombre, texto = mscx(data)
+    etiqueta = '<metaTag name="exportarStrudel">%s · %s</metaTag>' % (escape(origen), MARCA)
+    texto = re.sub(r'(\n(\s*)<metaTag )', lambda m: '\n%s%s%s' % (m.group(2), etiqueta, m.group(1)), texto, count=1)
+    texto, h = poner_huella(texto, normalizar_mscx)
+    salida = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as z, zipfile.ZipFile(salida, 'w') as nuevo:
+        for info in z.infolist():
+            nuevo.writestr(info, texto.encode('utf-8') if info.filename == nombre else z.read(info))
+    return salida.getvalue(), h
+
+
+def musescore(data_partitura, destino, origen):
     sync = sync_partituras()
     mscore = sync.MSCORE
-    if not mscore or not Path(mscore).exists():
-        informe.append(('salta', 'MuseScore: no está en esta máquina'))
+    if not Path(mscore).exists():
+        informe.append(('salta', 'MuseScore: no lo encuentro en esta máquina (%s)' % mscore))
         return
-    if destino.exists() and sin_commit(destino) and not FORZAR:
-        informe.append(('salta', '%s tiene cambios sin commit (¿tus ediciones?): commitea o usa --forzar'
-                        % relativa(destino)))
-        return
-    if COMPROBAR:
-        informe.append(('nuevo' if not destino.exists() else 'cambia', relativa(destino)))
-        return
+    entorno = sync.entorno_musescore()
     with tempfile.TemporaryDirectory() as tmp:
         mid = Path(tmp) / 'partitura.mid'
         mid.write_bytes(data_partitura)
-        salida = Path(tmp) / 'partitura.mscz'
+        salida = Path(tmp) / destino.name
         r = subprocess.run([str(mscore), '-o', str(salida), str(mid)], capture_output=True, text=True,
-                           env=sync.entorno_musescore(), encoding='utf-8', errors='replace')
+                           env=entorno, encoding='utf-8', errors='replace')
         if not salida.exists():
             raise Fallo('MuseScore no pudo importar el MIDI:\n%s' % r.stderr.strip()[-1500:])
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(salida, destino)
-    informe.append(('escrito', relativa(destino)))
-    r = subprocess.run([sys.executable, str(SCRIPTS / 'sync-partituras.py')], cwd=BOVEDA,
-                       capture_output=True, text=True, encoding='utf-8')
+        data, h = mscz_con_huella(salida.read_bytes(), origen)
+    existente = None
+    if destino.exists():
+        leido = mscx(destino.read_bytes())
+        existente = leido[1] if leido else ''
+    if not colocar(destino, data, h, existente, normalizar_mscx) or COMPROBAR:
+        return
+    # El .musicxml al lado, como sync-partituras (que después lo verá al día), solo de este archivo.
     xml = destino.with_name(destino.name[:-len('.mscz')] + '.musicxml')
+    subprocess.run([str(mscore), '-o', str(xml), str(destino)], capture_output=True, text=True,
+                   env=entorno, encoding='utf-8', errors='replace')
     informe.append(('escrito' if xml.exists() and xml.stat().st_mtime >= destino.stat().st_mtime else 'falló',
-                    relativa(xml) + ' (sync-partituras)'))
+                    relativa(xml)))
+
+# ---------------------------------------------------------------- SoundCraft
 
 
 def buscar_soundcraft():
@@ -430,32 +509,33 @@ def buscar_soundcraft():
          if p.exists()), None)
 
 
-def soundcraft(ruta_mid, destino, bpm, metrica, resumen, ciclos):
+def soundcraft(data_mid, destino, bpm, metrica, clave, primera, origen):
     cli = buscar_soundcraft()
     if not cli:
         informe.append(('salta', 'SoundCraft: soundcraft-cli no está en esta máquina (está en fry)'))
         return
-    if COMPROBAR:
-        informe.append(('nuevo' if not destino.exists() else 'cambia', relativa(destino)))
-        return
-    if not ruta_mid.exists():
-        raise Fallo('SoundCraft necesita el .mid escrito: %s' % relativa(ruta_mid))
     num, den = metrica
-    comandos = [
-        ('event.tempo', {'bpm': round(float(bpm), 3)}),
-        ('event.meter', {'numerator': num, 'denominator': den}),
-        ('file.import_midi', {'path': str(ruta_mid)}),
-    ]
-    cmd = [cli, 'run']
-    for nombre, params in comandos:
-        cmd += ['--cmd', '%s=%s' % (nombre, json.dumps(params, ensure_ascii=False))]
-    cmd += ['--save', str(destino), '--inspect', '--compact']
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8',
-                       env=dict(os.environ, SOUNDCRAFT_NO_PREFS='1'))
-    if r.returncode or not destino.exists():
-        raise Fallo('soundcraft-cli falló:\n%s' % (r.stderr or r.stdout).strip()[-1500:])
-    informe.append(('escrito', relativa(destino)))
+    with tempfile.TemporaryDirectory() as tmp:
+        mid = Path(tmp) / 'capas.mid'
+        mid.write_bytes(data_mid)
+        sesion = Path(tmp) / destino.name           # la sesión toma su nombre del archivo
+        comandos = [('event.tempo', {'bpm': round(float(bpm), 3)}),
+                    ('event.meter', {'numerator': num, 'denominator': den})]
+        if clave:
+            comandos.append(('event.add_key_change', {'key': clave[2]}))
+        comandos += [('file.import_midi', {'path': str(mid)}),
+                     ('track.comments', {'track': primera, 'comments': 'Exportada de %s con '
+                                         '_scripts/exportar-strudel.py · %s' % (origen, MARCA)})]
+        cmd = [cli, 'run']
+        for nombre, params in comandos:
+            cmd += ['--cmd', '%s=%s' % (nombre, json.dumps(params, ensure_ascii=False))]
+        r = subprocess.run(cmd + ['--save', str(sesion)], capture_output=True, text=True, encoding='utf-8',
+                           env=dict(os.environ, SOUNDCRAFT_NO_PREFS='1'))
+        if r.returncode or not sesion.exists():
+            raise Fallo('soundcraft-cli falló:\n%s' % (r.stderr or r.stdout).strip()[-1500:])
+        texto, h = poner_huella(sesion.read_text(encoding='utf-8'))
+    existente = destino.read_text(encoding='utf-8', errors='replace') if destino.exists() else None
+    colocar(destino, texto.encode('utf-8'), h, existente)
 
 # ================================================================ main
 
@@ -477,11 +557,12 @@ def main():
 
     node, npm = buscar_node()
     carpeta = preparar_evaluador(node, npm)
-    consulta = int(CICLOS) if CICLOS else CICLOS_CONSULTA
-    sonido = evaluar(node, carpeta, strudel, consulta, partitura=False)
-    if not sonido['partes']:
+    # Primero sin azar en el tiempo (sirve para medir el largo y para la partitura); después tal cual suena.
+    partitura = evaluar(node, carpeta, strudel, int(CICLOS) if CICLOS else CICLOS_CONSULTA, partitura=True)
+    if not partitura['partes']:
         raise Fallo('el archivo no toca ninguna nota')
-    ciclos = int(CICLOS) if CICLOS else periodo(sonido)
+    ciclos = int(CICLOS) if CICLOS else periodo(partitura)
+    sonido = evaluar(node, carpeta, strudel, ciclos, partitura=False)
 
     render = strudel.parent / 'render'
     ruta_mid = render / (titulo + '.mid')
@@ -502,7 +583,7 @@ def main():
     if sonido['sin_nota']:
         print('  ojo: %d eventos sin altura (un sonido sin note/n con escala) no salen' % sonido['sin_nota'])
 
-    if 'mid' in quiere or 'soundcraft' in quiere:
+    if 'mid' in quiere:
         guardar(ruta_mid, data_mid)
     if 'musescore' in quiere:
         destino = (BOVEDA / DESTINO if DESTINO else DESTINO_OBRAS if obra else None)
@@ -512,13 +593,13 @@ def main():
         elif not nfc(destino.resolve()).startswith(nfc(PARTITURAS.resolve())):
             raise Fallo('--destino tiene que estar dentro de 7. Partituras/ (sync-partituras solo recorre esa carpeta)')
         else:
-            partitura = evaluar(node, carpeta, strudel, ciclos, partitura=True)
             for aviso in partitura['avisos']:
                 print('  partitura: %s' % aviso)
             data_partitura, _, _ = midi(partitura, titulo, metrica, clave, ciclos)
-            musescore(data_partitura, destino / (titulo + ' - strudel.mscz'))
+            musescore(data_partitura, destino / (titulo + ' - strudel.mscz'), relativa(strudel))
     if 'soundcraft' in quiere:
-        soundcraft(ruta_mid, render / (titulo + '.scraft'), bpm, metrica, resumen, ciclos)
+        soundcraft(data_mid, render / (titulo + '.scraft'), bpm, metrica, clave, resumen[0][0]['nombre'],
+                   relativa(strudel))
 
     print()
     for estado, que in informe:
