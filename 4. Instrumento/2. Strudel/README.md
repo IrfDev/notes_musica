@@ -189,6 +189,49 @@ Toda la percusión va junta, en el canal 10.
 - El evaluador vive en `_scripts/strudel/`, no en `.motor/`: LiveSync no lleva carpetas con punto, y
   tiene que llegar a fry.
 
+### Desde Obsidian
+
+El plugin **Exportar Strudel** corre el mismo script y muestra lo que dice en una ventana. Debajo pone lo
+que escribió, con *Abrir* (el `.mscz` abre MuseScore) y *Mostrar* (la carpeta).
+
+| Desde | Qué exporta |
+|---|---|
+| la paleta (`Cmd/Ctrl+P`) → *Exportar Strudel: …* | la fuente de la obra de la nota abierta: cualquier nota dentro de `3. Composiciones/<obra>/`. Si la nota no es de una obra, te deja elegir el strudel |
+| la nota musical de la barra izquierda | lo mismo que *Exportar el strudel de esta nota* |
+| un bloque `exportar-strudel` en una nota | lo que diga el bloque, con botones: *Exportar*, *Solo MIDI*, *Comprobar*, *Forzar…* |
+
+Los comandos: exportar (los tres), solo el MIDI, comprobar sin escribir, forzar (pregunta antes), elegir
+qué strudel, y recargar el plugin.
+
+El bloque vacío exporta la obra de la nota en la que está. Si no, se le dice qué, una clave por línea:
+`archivo` (ruta desde la bóveda o `[[enlace]]`), `obra`, `compas`, `ciclos`, `destino`.
+
+````markdown
+```exportar-strudel
+```
+
+```exportar-strudel
+archivo: [[<archivo>.strudel.js]]
+compas: 3/4
+destino: 7. Partituras/4. Cursos/<curso>
+```
+````
+
+**Instalarlo, una vez por máquina:**
+
+```bash
+./_scripts/exportar-strudel.py --instalar-obsidian
+```
+
+y en Obsidian: *Ajustes → Plugins de la comunidad →* recargar la lista *→* activar *Exportar Strudel*.
+
+- Lo que se instala en `.obsidian/plugins/exportar-strudel/` es solo un cargador. El plugin de verdad es
+  `_scripts/obsidian/exportar-strudel/plugin.js`, que viaja con git y con LiveSync. Si cambia, *Exportar
+  Strudel: recargar el plugin* lo pone al día sin reinstalar.
+- Corre el script en tu shell de login (`zsh -l`), así que encuentra `python3`, Node y MuseScore como la
+  terminal, aunque Obsidian se haya abierto desde el Dock o el menú.
+- Solo en escritorio, y una exportación a la vez.
+
 ## VS Code
 
 `.vscode/` trae:
