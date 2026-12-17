@@ -1,15 +1,17 @@
-// Exportar Strudel: el plugin de Obsidian de dos scripts de _scripts/.
+// Exportar Strudel: el plugin de Obsidian de tres scripts de _scripts/.
 //
 //   exportar-strudel.py   un strudel → .mid, partitura de MuseScore y sesión de SoundCraft
 //   sync-partituras.py    los .mscz de 7. Partituras/ → su .musicxml, el que leen los bloques verovio
+//   cambios-obra.py       qué cambió en la fuente de una obra desde tu último commit, y su historial
 //
+// En las notas de una obra con fuente pone un botón en la cabecera con lo que se puede hacer con ella.
 // No hace nada que los scripts no hagan: los corre en un shell de login (para que encuentren python3,
 // node y MuseScore como en la terminal) y muestra lo que dicen. Lo carga main.js, el cargador instalado
 // en .obsidian/plugins/exportar-strudel/. Cómo se usa: 4. Instrumento/2. Strudel/README.md, sección
 // «Exportar a MIDI, MuseScore y SoundCraft», y 7. Partituras/Cómo usar las partituras.md.
 'use strict';
 
-const { Modal, FuzzySuggestModal, Notice, Platform } = require('obsidian');
+const { Modal, FuzzySuggestModal, Menu, Notice, Platform } = require('obsidian');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +25,8 @@ const PARTITURAS = '7. Partituras';
 const LINEA_ARCHIVO = /^ {2}(nuevo|cambia|igual|escrito) +(\S.*?)\s*$/;
 // Las de sync-partituras.py, relativas a 7. Partituras/: «  → 2. Composiciones/Nocturno.musicxml».
 const LINEA_PARTITURA = /^ {2}→ (\S.*?)\s*$/;
+// La de cambios-obra.py: «  fuente   4. Instrumento/…/1. Nocturno.strudel.js».
+const LINEA_FUENTE = /^ {2}fuente +(\S.*?)\s*$/;
 
 /** Los archivos que el informe dice que escribió (o que ya estaban iguales) y que existen. */
 function archivosDelInforme(base, salida) {
@@ -48,6 +52,12 @@ function partiturasDelInforme(base, salida) {
 	return [...vistas.values()];
 }
 
+/** La fuente que miró cambios-obra.py, para abrirla desde la ventana. */
+function fuenteDelInforme(base, salida) {
+	const m = salida.split('\n').map((l) => LINEA_FUENTE.exec(l)).find(Boolean);
+	return m && fs.existsSync(path.join(base, m[1])) ? [{ ruta: m[1], estado: 'fuente' }] : [];
+}
+
 /** sync-partituras sale con 0 aunque MuseScore falle en alguna: lo dice en «Listo: 3 convertidos, 1 fallaron». */
 function fallosDePartituras(salida) {
 	const m = /^Listo: .*, (\d+) fallaron\s*$/m.exec(salida);
@@ -64,6 +74,7 @@ const HERRAMIENTAS = {
 		modos: {
 			todo: { nombre: 'Exportar', args: [] },
 			mid: { nombre: 'Solo MIDI', args: ['--mid'] },
+			musescore: { nombre: 'Solo MuseScore', args: ['--musescore'], pideDestino: true },
 			comprobar: { nombre: 'Comprobar', args: ['--comprobar'], soloLee: true },
 			forzar: { nombre: 'Forzar…', args: ['--forzar'], confirmar: true },
 		},
@@ -80,6 +91,16 @@ const HERRAMIENTAS = {
 		},
 		archivos: partiturasDelInforme,
 		fallos: fallosDePartituras,
+	},
+	obra: {
+		titulo: 'Obra',
+		script: '_scripts/cambios-obra.py',
+		modos: {
+			cambios: { nombre: 'Qué cambió', args: [] },
+			historial: { nombre: 'Historial', args: ['--historial'] },
+		},
+		archivos: fuenteDelInforme,
+		fallos: () => null,
 	},
 };
 const MODOS = HERRAMIENTAS.strudel.modos;
@@ -162,6 +183,38 @@ function candidatos(app) {
 		.sort((a, b) => b.stat.mtime - a.stat.mtime)
 		.map((f) => ({ etiqueta: nombreDe(f.path), args: [f.path], texto: f.path }));
 	return obras.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta)).concat(strudels);
+}
+
+/** Las obras de 3. Composiciones/ con `fuente` en su 0. Obra.md, sea partitura o strudel. */
+function obrasConFuente(app) {
+	return app.vault.getMarkdownFiles()
+		.map((f) => FICHA.exec(f.path))
+		.filter(Boolean)
+		.map((m) => objetivoDeObra(app, m[1]))
+		.filter((o) => !o.error)
+		.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta));
+}
+
+/** Lo que cambios-obra.py necesita: la carpeta de la obra. Guarda la fuente para el menú de la cabecera. */
+function objetivoDeObra(app, carpeta) {
+	const fm = fichaDe(app, carpeta);
+	const fuente = String(fm.fuente || '');
+	if (!fuente) return { error: `${carpeta} no tiene \`fuente\` en 0. Obra.md` };
+	return { etiqueta: fm.titulo || carpeta, args: [carpeta], carpeta, fuente, strudel: /\.js$/.test(fuente) };
+}
+
+/** ¿Es este strudel la fuente de alguna obra? Si no, exportar-strudel.py no sabe dónde poner la partitura. */
+function esFuenteDeObra(app, ruta) {
+	return obrasConFuente(app).some((o) => o.fuente === ruta);
+}
+
+/** Las carpetas de 7. Partituras/ donde puede ir una partitura (sync-partituras solo recorre esa). */
+function carpetasDePartituras(app) {
+	return app.vault.getAllLoadedFiles()
+		.filter((f) => f.children && (f.path === PARTITURAS || f.path.startsWith(PARTITURAS + '/')))
+		.map((f) => f.path)
+		.filter((ruta) => !/(^|\/)(_legacy|\.mscbackup)(\/|$)/.test(ruta))
+		.sort((a, b) => a.localeCompare(b));
 }
 
 // ------------------------------------------------------------------ correr un script
@@ -325,6 +378,49 @@ class Elegir extends FuzzySuggestModal {
 	}
 }
 
+class ElegirObra extends FuzzySuggestModal {
+	constructor(plugin, modo) {
+		super(plugin.app);
+		this.plugin = plugin;
+		this.modo = modo;
+		this.setPlaceholder(`${HERRAMIENTAS.obra.modos[modo].nombre}: ¿qué obra?`);
+	}
+
+	getItems() {
+		return obrasConFuente(this.app);
+	}
+
+	getItemText(item) {
+		return `${item.etiqueta} · ${item.fuente}`;
+	}
+
+	onChooseItem(item) {
+		ejecutar(this.plugin, 'obra', item, this.modo);
+	}
+}
+
+/** Para un strudel que no es la fuente de una obra: en qué carpeta de 7. Partituras/ va su partitura. */
+class ElegirCarpeta extends FuzzySuggestModal {
+	constructor(plugin, objetivo, seguir) {
+		super(plugin.app);
+		this.objetivo = objetivo;
+		this.seguir = seguir;
+		this.setPlaceholder(`${objetivo.etiqueta} no es la fuente de ninguna obra: ¿en qué carpeta va la partitura?`);
+	}
+
+	getItems() {
+		return carpetasDePartituras(this.app);
+	}
+
+	getItemText(item) {
+		return item;
+	}
+
+	onChooseItem(item) {
+		this.seguir(item);
+	}
+}
+
 function ejecutar(plugin, clave, objetivo, modo) {
 	const herramienta = HERRAMIENTAS[clave];
 	if (objetivo.error) {
@@ -337,8 +433,11 @@ function ejecutar(plugin, clave, objetivo, modo) {
 		plugin.corriendo.open();
 		return;
 	}
-	const abrir = () => new Salida(plugin, herramienta, { etiqueta: objetivo.etiqueta, args: [...objetivo.args] }, herramienta.modos[modo]).open();
-	if (herramienta.modos[modo].confirmar) new Confirmar(plugin.app, objetivo, abrir).open();
+	const abrir = (extra = []) => new Salida(plugin, herramienta, { etiqueta: objetivo.etiqueta, args: [...objetivo.args, ...extra] }, herramienta.modos[modo]).open();
+	const sinDestino = !objetivo.args.some((a) => a === '--destino' || a === '--obra');
+	if (herramienta.modos[modo].pideDestino && sinDestino && !esFuenteDeObra(plugin.app, objetivo.args[0])) {
+		new ElegirCarpeta(plugin, objetivo, (carpeta) => abrir(['--destino', carpeta])).open();
+	} else if (herramienta.modos[modo].confirmar) new Confirmar(plugin.app, objetivo, () => abrir()).open();
 	else abrir();
 }
 
@@ -352,6 +451,59 @@ function desdeLaNota(plugin, modo) {
 
 function partituras(plugin, modo) {
 	ejecutar(plugin, 'partituras', TODAS_LAS_PARTITURAS, modo);
+}
+
+/** La obra de la nota abierta; si la nota no es de una obra con fuente, se elige. */
+function obraDeLaNota(plugin, modo) {
+	const activa = plugin.app.workspace.getActiveFile();
+	const m = activa && OBRA.exec(activa.path);
+	const objetivo = m && objetivoDeObra(plugin.app, m[1]);
+	if (objetivo && !objetivo.error) return ejecutar(plugin, 'obra', objetivo, modo);
+	if (objetivo) new Notice('Obra: ' + objetivo.error, 8000);
+	new ElegirObra(plugin, modo).open();
+}
+
+// ------------------------------------------------------------------ el botón de la cabecera
+
+function menuDeObra(plugin, obra, evento) {
+	const menu = new Menu();
+	const item = (titulo, icono, accion) => menu.addItem((i) => i.setTitle(titulo).setIcon(icono).onClick(accion));
+	item('Qué cambió desde tu último commit', 'git-compare', () => ejecutar(plugin, 'obra', obra, 'cambios'));
+	item('Historial (sin los commits de la Pi)', 'history', () => ejecutar(plugin, 'obra', obra, 'historial'));
+	menu.addSeparator();
+	if (obra.strudel) {
+		const fuente = { etiqueta: obra.etiqueta, args: [obra.fuente] };
+		item('Strudel → MuseScore', 'file-music', () => ejecutar(plugin, 'strudel', fuente, 'musescore'));
+		item('Exportar todo (MIDI, MuseScore, SoundCraft)', 'music', () => ejecutar(plugin, 'strudel', fuente, 'todo'));
+	}
+	const shell = (electron() || {}).shell;
+	if (shell) {
+		const absoluta = path.join(plugin.app.vault.adapter.getBasePath(), obra.fuente);
+		item(obra.strudel ? 'Abrir el strudel' : 'Abrir en MuseScore', 'external-link', () => shell.openPath(absoluta));
+	}
+	menu.addSeparator();
+	item('Sincronizar partituras', 'refresh-cw', () => partituras(plugin, 'sincronizar'));
+	menu.showAtMouseEvent(evento);
+}
+
+/** Un botón en la cabecera de cada nota de una obra con fuente; se quita si la pestaña pasa a otra nota. */
+function ponerBotones(plugin) {
+	const vistas = plugin.app.workspace.getLeavesOfType('markdown').map((hoja) => hoja.view);
+	for (const vista of [...plugin.botones.keys()]) if (!vistas.includes(vista)) plugin.botones.delete(vista); // pestañas cerradas
+	for (const vista of vistas) {
+		const m = vista.file && OBRA.exec(vista.file.path);
+		const obra = m && objetivoDeObra(plugin.app, m[1]);
+		const clave = obra && !obra.error ? `${obra.carpeta}|${obra.fuente}` : null;
+		const puesto = plugin.botones.get(vista);
+		if (puesto && puesto.clave === clave) continue;
+		if (puesto) {
+			puesto.el.remove();
+			plugin.botones.delete(vista);
+		}
+		if (!clave) continue;
+		const el = vista.addAction('list-music', `${obra.etiqueta}: qué cambió, historial, exportar`, (evento) => menuDeObra(plugin, obra, evento));
+		plugin.botones.set(vista, { clave, el });
+	}
 }
 
 // ------------------------------------------------------------------ los bloques y los comandos
@@ -414,12 +566,15 @@ function cargar(plugin) {
 	}
 	plugin.addCommand({ id: 'exportar', name: 'Exportar el strudel de esta nota (MIDI, MuseScore, SoundCraft)', callback: () => desdeLaNota(plugin, 'todo') });
 	plugin.addCommand({ id: 'solo-mid', name: 'Exportar solo el MIDI', callback: () => desdeLaNota(plugin, 'mid') });
+	plugin.addCommand({ id: 'solo-musescore', name: 'Strudel → MuseScore (solo la partitura)', callback: () => desdeLaNota(plugin, 'musescore') });
 	plugin.addCommand({ id: 'comprobar', name: 'Comprobar qué exportaría, sin escribir nada', callback: () => desdeLaNota(plugin, 'comprobar') });
 	plugin.addCommand({ id: 'forzar', name: 'Exportar pisando ediciones (--forzar)', callback: () => desdeLaNota(plugin, 'forzar') });
 	plugin.addCommand({ id: 'elegir', name: 'Elegir qué strudel exportar', callback: () => new Elegir(plugin, 'todo').open() });
 	plugin.addCommand({ id: 'partituras-sincronizar', name: 'Sincronizar partituras (MuseScore → MusicXML)', callback: () => partituras(plugin, 'sincronizar') });
 	plugin.addCommand({ id: 'partituras-ver', name: 'Ver qué partituras sincronizaría, sin convertir nada', callback: () => partituras(plugin, 'ver') });
 	plugin.addCommand({ id: 'partituras-reconvertir', name: 'Reconvertir todas las partituras (--force)', callback: () => partituras(plugin, 'reconvertir') });
+	plugin.addCommand({ id: 'obra-cambios', name: 'Qué cambió en la obra de esta nota desde tu último commit', callback: () => obraDeLaNota(plugin, 'cambios') });
+	plugin.addCommand({ id: 'obra-historial', name: 'Historial de la obra de esta nota (sin los commits de la Pi)', callback: () => obraDeLaNota(plugin, 'historial') });
 	plugin.addCommand({
 		id: 'recargar',
 		name: 'Recargar el plugin (después de un cambio en plugin.js)',
@@ -434,9 +589,20 @@ function cargar(plugin) {
 	plugin.addRibbonIcon('file-music', 'Sincronizar partituras (MuseScore → MusicXML)', () => partituras(plugin, 'sincronizar'));
 	plugin.registerMarkdownCodeBlockProcessor('exportar-strudel', (texto, el, ctx) => dibujarBloque(plugin, texto, el, ctx));
 	plugin.registerMarkdownCodeBlockProcessor('sincronizar-partituras', (texto, el) => dibujarPartituras(plugin, texto, el));
+
+	plugin.botones = new Map();
+	const poner = () => ponerBotones(plugin);
+	plugin.app.workspace.onLayoutReady(poner);
+	plugin.registerEvent(plugin.app.workspace.on('layout-change', poner));
+	plugin.registerEvent(plugin.app.workspace.on('file-open', poner));
+	plugin.registerEvent(plugin.app.metadataCache.on('changed', poner)); // si cambia la fuente en 0. Obra.md
+	plugin.register(() => {
+		for (const { el } of plugin.botones.values()) el.remove();
+		plugin.botones.clear();
+	});
 }
 
 module.exports = {
 	cargar, objetivoDeNota, objetivoDeBloque, candidatos, correr, archivosDelInforme, partiturasDelInforme,
-	fallosDePartituras, HERRAMIENTAS,
+	fallosDePartituras, HERRAMIENTAS, obrasConFuente, objetivoDeObra, carpetasDePartituras, ponerBotones,
 };
