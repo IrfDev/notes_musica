@@ -198,10 +198,16 @@ que escribió, con *Abrir* (el `.mscz` abre MuseScore) y *Mostrar* (la carpeta).
 |---|---|
 | la paleta (`Cmd/Ctrl+P`) → *Exportar Strudel: …* | la fuente de la obra de la nota abierta: cualquier nota dentro de `3. Composiciones/<obra>/`. Si la nota no es de una obra, te deja elegir el strudel |
 | la nota musical de la barra izquierda | lo mismo que *Exportar el strudel de esta nota* |
-| un bloque `exportar-strudel` en una nota | lo que diga el bloque, con botones: *Exportar*, *Solo MIDI*, *Comprobar*, *Forzar…* |
+| un bloque `exportar-strudel` en una nota | lo que diga el bloque, con botones: *Exportar*, *Solo MIDI*, *Solo MuseScore*, *Comprobar*, *Forzar…* |
+| el botón de la cabecera de una nota de obra (arriba a la derecha) | *Strudel → MuseScore* y *Exportar todo* de la fuente, más *Qué cambió*, *Historial* y *Abrir el strudel* ([[Cómo usar las partituras#Qué cambió en una obra desde tu último commit]]) |
 
-Los comandos: exportar (los tres), solo el MIDI, comprobar sin escribir, forzar (pregunta antes), elegir
-qué strudel, y recargar el plugin.
+Los comandos: exportar (los tres), solo el MIDI, Strudel → MuseScore (solo la partitura), comprobar sin
+escribir, forzar (pregunta antes), elegir qué strudel, y recargar el plugin.
+
+**Strudel → MuseScore** es `--musescore`: la partitura sola, sin MIDI ni SoundCraft. Si el strudel es la
+fuente de una obra, va a `7. Partituras/2. Composiciones/`. Si no, el plugin pregunta en qué carpeta de
+`7. Partituras/` ponerla (es el `--destino`). Un strudel suelto sale en 4/4 salvo que el bloque diga
+`compas:`, porque la métrica la da la obra.
 
 El bloque vacío exporta la obra de la nota en la que está. Si no, se le dice qué, una clave por línea:
 `archivo` (ruta desde la bóveda o `[[enlace]]`), `obra`, `compas`, `ciclos`, `destino`.

@@ -197,6 +197,9 @@ function obrasConFuente(app) {
 
 /** Lo que cambios-obra.py necesita: la carpeta de la obra. Guarda la fuente para el menú de la cabecera. */
 function objetivoDeObra(app, carpeta) {
+	if (!app.vault.getAbstractFileByPath(`3. Composiciones/${carpeta}/0. Obra.md`)) {
+		return { error: `${carpeta} no tiene 0. Obra.md, así que no sé cuál es su fuente` };
+	}
 	const fm = fichaDe(app, carpeta);
 	const fuente = String(fm.fuente || '');
 	if (!fuente) return { error: `${carpeta} no tiene \`fuente\` en 0. Obra.md` };

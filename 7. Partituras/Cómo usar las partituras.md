@@ -80,6 +80,28 @@ Para comparar dos archivos sueltos:
 ./_scripts/diff-musical.py vieja.musicxml nueva.musicxml
 ```
 
+### Qué cambió en una obra desde tu último commit
+
+```
+./_scripts/cambios-obra.py louise               # qué cambió desde tu último commit
+./_scripts/cambios-obra.py louise --historial   # tus commits, sin los de la Pi
+```
+
+Mira la `fuente` de la obra (la de su `0. Obra.md`) y se salta los commits
+de la Pi. La Pi commitea lo que trae LiveSync cada ~5 minutos, así que
+«desde el último commit» a secas sería «desde hace 5 minutos». Los cuenta
+(«3 commits de la Pi después»), pero compara contra el último commit **tuyo**.
+Si guardaste en MuseScore y el `.musicxml` quedó viejo, primero lo regenera,
+y después te lo dice en lenguaje musical, como `historial.py`. Si la fuente
+es un strudel, es el diff de git del `.strudel.js`. Viene bien antes del
+commit de sesión (`<Obra> NN: qué cambió`).
+
+En Obsidian, cada nota de una obra con `fuente` tiene un botón en la
+cabecera (arriba a la derecha) con *Qué cambió*, *Historial*, *Abrir* la
+fuente y *Sincronizar partituras*. Si la fuente es un strudel, también trae
+*Strudel → MuseScore* y *Exportar todo*. Los mismos están en la paleta:
+*Exportar Strudel: Qué cambió en la obra de esta nota…*
+
 ## Marcar un hito
 
 ```
@@ -168,6 +190,7 @@ por clon:
 ./_scripts/sync-partituras.py --dry-run  # qué haría, sin tocar nada
 ./_scripts/sync-partituras.py --force    # reconvierte todo
 ./_scripts/historial.py [partitura]      # historial con cambios musicales
+./_scripts/cambios-obra.py <obra>        # qué cambió desde tu último commit (--historial: tus commits)
 ./_scripts/diff-musical.py a.xml b.xml   # comparar dos archivos
 ./_scripts/ordenar-downloads.py          # ordena .mscz sueltos en ~/Downloads
 ./_scripts/verificar-bloques.py          # revisa que los bloques verovio resuelvan

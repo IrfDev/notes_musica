@@ -171,6 +171,9 @@ def cambios(titulo, fuente):
     print('  ' + ' · '.join(detalle))
     print()
 
+    if git('rev-parse', f'{sha}:{mirado}') == git('hash-object', mirado):
+        print('  sin cambios: es el mismo archivo')
+        return
     if partitura:
         with tempfile.TemporaryDirectory() as tmp:
             antes = Path(tmp) / 'antes.musicxml'
@@ -199,7 +202,9 @@ def historial(titulo, fuente, limite):
     if not commits:
         print(f'\nNunca has hecho commit de {Path(mirado).name}.')
         return
-    print(f'\nTus últimos {min(limite, len(commits))} commits de {Path(mirado).name} (sin los de la Pi):')
+    cuantos = min(limite, len(commits))
+    cabeza = f'Tus últimos {cuantos} commits' if cuantos > 1 else 'Tu último commit' if len(commits) > 1 else 'Tu único commit'
+    print(f'\n{cabeza} de {Path(mirado).name} (sin los de la Pi):')
     with tempfile.TemporaryDirectory() as tmp:
         a, b = Path(tmp) / 'a.musicxml', Path(tmp) / 'b.musicxml'
         for i, (sha, fecha, asunto) in enumerate(commits[:limite]):

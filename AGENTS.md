@@ -300,7 +300,8 @@ la comparación obra contra referencia va a `<obra>/AI/`.
 
 **Partitura o Strudel.** `0. Obra` dice cuál con `formato` y la enlaza con `fuente`. El `.mscz` vive en
 `7. Partituras/`; un `.strudel.js` **se queda donde está**. El "qué cambió" sale de
-`./_scripts/diff-musical.py` / `historial.py` en partituras, y de `git diff` en Strudel.
+`./_scripts/diff-musical.py` / `historial.py` en partituras, y de `git diff` en Strudel;
+`./_scripts/cambios-obra.py <obra>` hace las dos cosas desde el último commit del usuario, saltando los de la Pi.
 
 **Commits de sesión:** `<Obra> NN: qué cambió [H-07]`.
 
@@ -467,11 +468,13 @@ Todas las herramientas:
 ```bash
 ./_scripts/sync-partituras.py            # regenera el MusicXML que cambió; en Obsidian, el plugin Exportar Strudel
 ./_scripts/historial.py [partitura]      # historial con cambios musicales
+./_scripts/cambios-obra.py <obra>        # qué cambió en la fuente de una obra desde tu último commit, sin los de la Pi (--historial)
 ./_scripts/diff-musical.py a.xml b.xml   # comparar dos archivos
 ./_scripts/ordenar-downloads.py          # ordena .mscz sueltos en ~/Downloads
 ./_scripts/verificar-bloques.py          # revisa que los bloques verovio resuelvan
 ./_scripts/generar-presets.py            # presets de equipos, bancos de Analog Lab y sus notas (catálogo en _scripts/presets/)
 ./_scripts/strudel-a-arp.py              # strudels de 2. Strudel/6. Arpegiadores/ → .ARP (arpegiador de Sonar) y .mid al lado
+./_scripts/pieza-strudel.py              # une los Strudel de producción de una obra en pieza.strudel.js, la pieza entera (hoy, Louise)
 ./_scripts/generar-chatgpt.py            # fuentes de los proyectos de ChatGPT (8. Setup/6. ChatGPT/<proyecto>/.fuentes/)
 ./_scripts/exportar-strudel.py           # un strudel, capa por capa → .mid, partitura de MuseScore y sesión de SoundCraft (en fry); en Obsidian, el plugin Exportar Strudel (--instalar-obsidian)
 ./_scripts/configurar-git.sh             # activa el diff musical (una vez por clon)
