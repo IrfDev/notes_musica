@@ -465,7 +465,7 @@ Un enlace roto en Obsidian no avisa: simplemente no lleva a ningún sitio.
 Todas las herramientas:
 
 ```bash
-./_scripts/sync-partituras.py            # regenera el MusicXML que cambió
+./_scripts/sync-partituras.py            # regenera el MusicXML que cambió; en Obsidian, el plugin Exportar Strudel
 ./_scripts/historial.py [partitura]      # historial con cambios musicales
 ./_scripts/diff-musical.py a.xml b.xml   # comparar dos archivos
 ./_scripts/ordenar-downloads.py          # ordena .mscz sueltos en ~/Downloads

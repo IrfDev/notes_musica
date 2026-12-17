@@ -25,6 +25,35 @@ puede borrar entero y regenerar. Nunca lo edites a mano.
 El paso 3 es el que crea una versión. Guardar en MuseScore **sobrescribe**;
 solo el commit deja un punto al que volver.
 
+### Desde Obsidian
+
+El paso 2 también se hace sin terminal. El plugin **Exportar Strudel** corre
+el mismo `sync-partituras.py` y muestra lo que dice en una ventana. Debajo
+lista los `.musicxml` que convirtió, con *Abrir el .mscz* (abre MuseScore) y
+*Mostrar* (la carpeta).
+
+| Desde | Qué hace |
+|---|---|
+| la paleta (`Cmd/Ctrl+P`) → *Exportar Strudel: Sincronizar partituras* | el paso 2: convierte lo que cambió |
+| … *Ver qué partituras sincronizaría* | `--dry-run`: lista lo pendiente y los huérfanos, sin convertir |
+| … *Reconvertir todas las partituras* | `--force`: las convierte todas otra vez |
+| el icono de la partitura en la barra izquierda | lo mismo que *Sincronizar partituras* |
+| un bloque `sincronizar-partituras` en una nota | los tres, como botones |
+
+El bloque va vacío, porque el script recorre toda la carpeta:
+
+````markdown
+```sincronizar-partituras
+```
+````
+
+- **Si una partitura falla**, el script sigue con las demás y la ventana lo
+  marca en rojo: *Terminó, pero una no se convirtió*. El nombre está al final
+  de la salida.
+- No hay commit desde Obsidian: el paso 3 sigue siendo tuyo.
+- Cómo se instala el plugin, y por qué corre en tu shell de login:
+  [[4. Instrumento/2. Strudel/README#Desde Obsidian]].
+
 ## Ver el historial
 
 ```

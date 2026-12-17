@@ -230,7 +230,10 @@ y en Obsidian: *Ajustes → Plugins de la comunidad →* recargar la lista *→*
   Strudel: recargar el plugin* lo pone al día sin reinstalar.
 - Corre el script en tu shell de login (`zsh -l`), así que encuentra `python3`, Node y MuseScore como la
   terminal, aunque Obsidian se haya abierto desde el Dock o el menú.
-- Solo en escritorio, y una exportación a la vez.
+- Solo en escritorio, y una cosa a la vez: mientras corre una exportación no arranca otra, ni la
+  sincronización de partituras.
+- El mismo plugin corre `sync-partituras.py`: comandos *Sincronizar partituras*, un segundo icono y un
+  bloque `sincronizar-partituras`. Está en [[Cómo usar las partituras#Desde Obsidian]].
 
 ## VS Code
 
