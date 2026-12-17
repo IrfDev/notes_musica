@@ -1,9 +1,12 @@
-// Exportar Strudel: el plugin de Obsidian de _scripts/exportar-strudel.py.
+// Exportar Strudel: el plugin de Obsidian de dos scripts de _scripts/.
 //
-// No hace nada que el script no haga: lo corre en un shell de login (para que encuentre python3, node
-// y MuseScore como en la terminal) y muestra lo que dice. Lo carga main.js, el cargador instalado en
-// .obsidian/plugins/exportar-strudel/. Cómo se usa: 4. Instrumento/2. Strudel/README.md, sección
-// «Exportar a MIDI, MuseScore y SoundCraft».
+//   exportar-strudel.py   un strudel → .mid, partitura de MuseScore y sesión de SoundCraft
+//   sync-partituras.py    los .mscz de 7. Partituras/ → su .musicxml, el que leen los bloques verovio
+//
+// No hace nada que los scripts no hagan: los corre en un shell de login (para que encuentren python3,
+// node y MuseScore como en la terminal) y muestra lo que dicen. Lo carga main.js, el cargador instalado
+// en .obsidian/plugins/exportar-strudel/. Cómo se usa: 4. Instrumento/2. Strudel/README.md, sección
+// «Exportar a MIDI, MuseScore y SoundCraft», y 7. Partituras/Cómo usar las partituras.md.
 'use strict';
 
 const { Modal, FuzzySuggestModal, Notice, Platform } = require('obsidian');
@@ -11,19 +14,77 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const SCRIPT = '_scripts/exportar-strudel.py';
 const OBRA = /^3\. Composiciones\/([^/]+)\//;
 const FICHA = /^3\. Composiciones\/([^/]+)\/0\. Obra\.md$/;
+const PARTITURAS = '7. Partituras';
 
-const MODOS = {
-	todo: { nombre: 'Exportar', args: [] },
-	mid: { nombre: 'Solo MIDI', args: ['--mid'] },
-	comprobar: { nombre: 'Comprobar', args: ['--comprobar'] },
-	forzar: { nombre: 'Forzar…', args: ['--forzar'], confirmar: true },
-};
-
-// Las líneas del informe final que nombran un archivo: «  nuevo    4. Instrumento/…/render/Nocturno.mid».
+// Las líneas del informe de exportar-strudel.py que nombran un archivo:
+// «  nuevo    4. Instrumento/…/render/Nocturno.mid».
 const LINEA_ARCHIVO = /^ {2}(nuevo|cambia|igual|escrito) +(\S.*?)\s*$/;
+// Las de sync-partituras.py, relativas a 7. Partituras/: «  → 2. Composiciones/Nocturno.musicxml».
+const LINEA_PARTITURA = /^ {2}→ (\S.*?)\s*$/;
+
+/** Los archivos que el informe dice que escribió (o que ya estaban iguales) y que existen. */
+function archivosDelInforme(base, salida) {
+	const vistos = new Map();
+	for (const linea of salida.split('\n')) {
+		const m = LINEA_ARCHIVO.exec(linea);
+		if (m && fs.existsSync(path.join(base, m[2]))) vistos.set(m[2], m[1]);
+	}
+	return [...vistos].map(([ruta, estado]) => ({ ruta, estado }));
+}
+
+/** Los .musicxml que sync-partituras convirtió y que existen; «Abrir» abre su .mscz, no el derivado. */
+function partiturasDelInforme(base, salida) {
+	const vistas = new Map();
+	for (const linea of salida.split('\n')) {
+		const m = LINEA_PARTITURA.exec(linea);
+		if (!m) continue;
+		const ruta = `${PARTITURAS}/${m[1]}`;
+		if (!fs.existsSync(path.join(base, ruta))) continue;
+		const mscz = ruta.replace(/\.musicxml$/, '.mscz');
+		vistas.set(ruta, { ruta, estado: 'convertida', abrir: mscz, abrirTexto: 'Abrir el .mscz' });
+	}
+	return [...vistas.values()];
+}
+
+/** sync-partituras sale con 0 aunque MuseScore falle en alguna: lo dice en «Listo: 3 convertidos, 1 fallaron». */
+function fallosDePartituras(salida) {
+	const m = /^Listo: .*, (\d+) fallaron\s*$/m.exec(salida);
+	if (!m) return null;
+	return m[1] === '1'
+		? 'Terminó, pero una no se convirtió: está al final de la salida.'
+		: `Terminó, pero ${m[1]} no se convirtieron: están al final de la salida.`;
+}
+
+const HERRAMIENTAS = {
+	strudel: {
+		titulo: 'Exportar Strudel',
+		script: '_scripts/exportar-strudel.py',
+		modos: {
+			todo: { nombre: 'Exportar', args: [] },
+			mid: { nombre: 'Solo MIDI', args: ['--mid'] },
+			comprobar: { nombre: 'Comprobar', args: ['--comprobar'], soloLee: true },
+			forzar: { nombre: 'Forzar…', args: ['--forzar'], confirmar: true },
+		},
+		archivos: archivosDelInforme,
+		fallos: () => null,
+	},
+	partituras: {
+		titulo: 'Partituras',
+		script: '_scripts/sync-partituras.py',
+		modos: {
+			sincronizar: { nombre: 'Sincronizar', args: [] },
+			ver: { nombre: 'Ver qué haría', args: ['--dry-run'], soloLee: true },
+			reconvertir: { nombre: 'Reconvertir todas', args: ['--force'] },
+		},
+		archivos: partiturasDelInforme,
+		fallos: fallosDePartituras,
+	},
+};
+const MODOS = HERRAMIENTAS.strudel.modos;
+// sync-partituras recorre la carpeta entera: no hay que elegir nada.
+const TODAS_LAS_PARTITURAS = { etiqueta: PARTITURAS, args: [] };
 
 // ------------------------------------------------------------------ qué exportar
 
@@ -103,7 +164,7 @@ function candidatos(app) {
 	return obras.sort((a, b) => a.etiqueta.localeCompare(b.etiqueta)).concat(strudels);
 }
 
-// ------------------------------------------------------------------ correr el script
+// ------------------------------------------------------------------ correr un script
 
 function cita(arg) {
 	return /^[\w./=:-]+$/.test(arg) ? arg : `"${arg}"`;
@@ -113,10 +174,11 @@ function shellDeLogin() {
 	return process.env.SHELL || (Platform.isMacOS ? '/bin/zsh' : '/bin/bash');
 }
 
-/** Corre el script como en la terminal. Devuelve el proceso; al terminar llama fin(código, error). */
-function correr(base, args, escribir, fin) {
+/** Corre un script de _scripts/ como en la terminal. Devuelve el proceso; al terminar llama fin(código, error). */
+function correr(base, script, args, escribir, fin) {
 	// «exec python3 "$@"»: los argumentos van tal cual, sin pasar por las comillas del shell.
-	const proceso = spawn(shellDeLogin(), ['-l', '-c', 'exec python3 "$@"', 'exportar-strudel', SCRIPT, ...args], {
+	const nombre = path.posix.basename(script, '.py');
+	const proceso = spawn(shellDeLogin(), ['-l', '-c', 'exec python3 "$@"', nombre, script, ...args], {
 		cwd: base,
 		env: Object.assign({}, process.env, { PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' }),
 		stdio: ['ignore', 'pipe', 'pipe'],
@@ -137,16 +199,6 @@ function correr(base, args, escribir, fin) {
 	return proceso;
 }
 
-/** Los archivos que el informe dice que escribió (o que ya estaban iguales) y que existen. */
-function archivosDelInforme(base, salida) {
-	const vistos = new Map();
-	for (const linea of salida.split('\n')) {
-		const m = LINEA_ARCHIVO.exec(linea);
-		if (m && fs.existsSync(path.join(base, m[2]))) vistos.set(m[2], m[1]);
-	}
-	return [...vistos].map(([ruta, estado]) => ({ ruta, estado }));
-}
-
 function electron() {
 	try {
 		return require('electron');
@@ -158,9 +210,10 @@ function electron() {
 // ------------------------------------------------------------------ ventanas
 
 class Salida extends Modal {
-	constructor(plugin, objetivo, modo) {
+	constructor(plugin, herramienta, objetivo, modo) {
 		super(plugin.app);
 		this.plugin = plugin;
+		this.herramienta = herramienta;
 		this.objetivo = objetivo;
 		this.modo = modo;
 		this.texto = '';
@@ -172,11 +225,12 @@ class Salida extends Modal {
 		if (this.construida) return; // se cerró mientras corría y se volvió a abrir
 		this.construida = true;
 		const base = this.app.vault.adapter.getBasePath();
+		const { script } = this.herramienta;
 		const args = [...this.objetivo.args, ...this.modo.args];
 		this.titleEl.setText(`${this.modo.nombre.replace('…', '')} · ${this.objetivo.etiqueta}`);
 		const c = this.contentEl;
 		c.addClass('exportar-strudel-salida');
-		c.createDiv({ cls: 'exportar-strudel-comando', text: ['./' + SCRIPT, ...args].map(cita).join(' ') });
+		c.createDiv({ cls: 'exportar-strudel-comando', text: ['./' + script, ...args].map(cita).join(' ') });
 		this.pre = c.createEl('pre');
 		this.estado = c.createDiv({ cls: 'exportar-strudel-estado', text: 'Corriendo…' });
 		this.lista = c.createDiv({ cls: 'exportar-strudel-archivos' });
@@ -185,8 +239,8 @@ class Salida extends Modal {
 		this.detener.addEventListener('click', () => this.proceso && this.proceso.kill());
 		botones.createEl('button', { text: 'Cerrar', cls: 'mod-cta' }).addEventListener('click', () => this.close());
 
-		this.plugin.exportando = this;
-		this.proceso = correr(base, args, (trozo) => this.escribir(trozo), (codigo, error) => this.fin(base, codigo, error));
+		this.plugin.corriendo = this;
+		this.proceso = correr(base, script, args, (trozo) => this.escribir(trozo), (codigo, error) => this.fin(base, codigo, error));
 	}
 
 	escribir(trozo) {
@@ -197,28 +251,31 @@ class Salida extends Modal {
 
 	fin(base, codigo, error) {
 		this.terminada = true;
-		this.plugin.exportando = null;
+		this.plugin.corriendo = null;
 		this.detener.remove();
+		const fallos = codigo === 0 && !error ? this.herramienta.fallos(this.texto) : null;
 		let resumen;
 		if (error) resumen = `No pude correr el script: ${error.message}`;
-		else if (codigo === 0) resumen = this.modo === MODOS.comprobar ? 'Listo: no se escribió nada.' : 'Listo.';
+		else if (fallos) resumen = fallos;
+		else if (codigo === 0) resumen = this.modo.soloLee ? 'Listo: no se escribió nada.' : 'Listo.';
 		else if (codigo === null) resumen = 'Detenido.';
 		else resumen = `Falló (código ${codigo}): el error está al final de la salida.`;
 		this.estado.setText(resumen);
-		this.estado.toggleClass('mod-error', codigo !== 0);
-		if (codigo === 0 && this.modo !== MODOS.comprobar) this.listar(base);
-		if (!this.containerEl.isConnected) new Notice(`Exportar Strudel · ${this.objetivo.etiqueta}: ${resumen}`, 8000);
+		this.estado.toggleClass('mod-error', codigo !== 0 || !!fallos);
+		if (codigo === 0 && !this.modo.soloLee) this.listar(base);
+		if (!this.containerEl.isConnected) new Notice(`${this.herramienta.titulo} · ${this.objetivo.etiqueta}: ${resumen}`, 8000);
 	}
 
 	listar(base) {
 		const shell = (electron() || {}).shell;
-		for (const { ruta, estado } of archivosDelInforme(base, this.texto)) {
+		for (const { ruta, estado, abrir, abrirTexto } of this.herramienta.archivos(base, this.texto)) {
 			const fila = this.lista.createDiv({ cls: 'exportar-strudel-archivo' });
 			fila.createSpan({ cls: 'exportar-strudel-marca', text: estado });
 			fila.createSpan({ text: ruta });
 			if (!shell) continue;
 			const absoluta = path.join(base, ruta);
-			fila.createEl('button', { text: 'Abrir' }).addEventListener('click', () => shell.openPath(absoluta));
+			const paraAbrir = abrir && fs.existsSync(path.join(base, abrir)) ? path.join(base, abrir) : absoluta;
+			fila.createEl('button', { text: paraAbrir === absoluta ? 'Abrir' : abrirTexto }).addEventListener('click', () => shell.openPath(paraAbrir));
 			fila.createEl('button', { text: 'Mostrar' }).addEventListener('click', () => shell.showItemInFolder(absoluta));
 		}
 	}
@@ -264,34 +321,49 @@ class Elegir extends FuzzySuggestModal {
 	}
 
 	onChooseItem(item) {
-		ejecutar(this.plugin, item, this.modo);
+		ejecutar(this.plugin, 'strudel', item, this.modo);
 	}
 }
 
-function ejecutar(plugin, objetivo, modo) {
+function ejecutar(plugin, clave, objetivo, modo) {
+	const herramienta = HERRAMIENTAS[clave];
 	if (objetivo.error) {
-		new Notice('Exportar Strudel: ' + objetivo.error, 10000);
+		new Notice(`${herramienta.titulo}: ${objetivo.error}`, 10000);
 		return;
 	}
-	if (plugin.exportando) {
-		new Notice('Exportar Strudel: ya hay una exportación corriendo');
-		plugin.exportando.open();
+	// Uno a la vez, aunque sean scripts distintos: los dos pueden lanzar MuseScore.
+	if (plugin.corriendo) {
+		new Notice(`${herramienta.titulo}: todavía corre ${plugin.corriendo.herramienta.script}`);
+		plugin.corriendo.open();
 		return;
 	}
-	const abrir = () => new Salida(plugin, { etiqueta: objetivo.etiqueta, args: [...objetivo.args] }, MODOS[modo]).open();
-	if (MODOS[modo].confirmar) new Confirmar(plugin.app, objetivo, abrir).open();
+	const abrir = () => new Salida(plugin, herramienta, { etiqueta: objetivo.etiqueta, args: [...objetivo.args] }, herramienta.modos[modo]).open();
+	if (herramienta.modos[modo].confirmar) new Confirmar(plugin.app, objetivo, abrir).open();
 	else abrir();
 }
 
 function desdeLaNota(plugin, modo) {
 	const activa = plugin.app.workspace.getActiveFile();
 	const objetivo = activa && objetivoDeNota(plugin.app, activa.path);
-	if (objetivo && !objetivo.error) return ejecutar(plugin, objetivo, modo);
+	if (objetivo && !objetivo.error) return ejecutar(plugin, 'strudel', objetivo, modo);
 	if (objetivo) new Notice('Exportar Strudel: ' + objetivo.error, 8000);
 	new Elegir(plugin, modo).open();
 }
 
-// ------------------------------------------------------------------ el bloque y los comandos
+function partituras(plugin, modo) {
+	ejecutar(plugin, 'partituras', TODAS_LAS_PARTITURAS, modo);
+}
+
+// ------------------------------------------------------------------ los bloques y los comandos
+
+function botonesDe(plugin, clave, objetivo, el) {
+	const botones = el.createDiv({ cls: 'exportar-strudel-botones' });
+	for (const [id, modo] of Object.entries(HERRAMIENTAS[clave].modos)) {
+		const primero = id === Object.keys(HERRAMIENTAS[clave].modos)[0];
+		const boton = botones.createEl('button', { text: modo.nombre, cls: primero ? 'mod-cta' : modo.confirmar ? 'mod-warning' : '' });
+		boton.addEventListener('click', () => ejecutar(plugin, clave, objetivo, id));
+	}
+}
 
 function dibujarBloque(plugin, texto, el, ctx) {
 	el.addClass('exportar-strudel-bloque');
@@ -301,11 +373,22 @@ function dibujarBloque(plugin, texto, el, ctx) {
 		return;
 	}
 	el.createDiv({ cls: 'exportar-strudel-objetivo', text: `${objetivo.etiqueta} · ${objetivo.args.map(cita).join(' ')}` });
-	const botones = el.createDiv({ cls: 'exportar-strudel-botones' });
-	for (const [clave, modo] of Object.entries(MODOS)) {
-		const boton = botones.createEl('button', { text: modo.nombre, cls: clave === 'todo' ? 'mod-cta' : clave === 'forzar' ? 'mod-warning' : '' });
-		boton.addEventListener('click', () => ejecutar(plugin, objetivo, clave));
+	botonesDe(plugin, 'strudel', objetivo, el);
+}
+
+/** El bloque ```sincronizar-partituras```: va vacío, porque el script recorre toda la carpeta. */
+function dibujarPartituras(plugin, texto, el) {
+	el.addClass('exportar-strudel-bloque');
+	const sobra = texto.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+	if (sobra) {
+		el.createDiv({
+			cls: 'exportar-strudel-error',
+			text: `Partituras: el bloque va vacío (sobra «${sobra}»). El script sincroniza toda la carpeta ${PARTITURAS}/.`,
+		});
+		return;
 	}
+	el.createDiv({ cls: 'exportar-strudel-objetivo', text: `${PARTITURAS}/ · ./${HERRAMIENTAS.partituras.script}` });
+	botonesDe(plugin, 'partituras', TODAS_LAS_PARTITURAS, el);
 }
 
 const CSS = `
@@ -322,7 +405,7 @@ const CSS = `
 `;
 
 function cargar(plugin) {
-	plugin.exportando = null;
+	plugin.corriendo = null;
 	if (typeof document !== 'undefined') {
 		const estilo = document.createElement('style');
 		estilo.textContent = CSS;
@@ -334,6 +417,9 @@ function cargar(plugin) {
 	plugin.addCommand({ id: 'comprobar', name: 'Comprobar qué exportaría, sin escribir nada', callback: () => desdeLaNota(plugin, 'comprobar') });
 	plugin.addCommand({ id: 'forzar', name: 'Exportar pisando ediciones (--forzar)', callback: () => desdeLaNota(plugin, 'forzar') });
 	plugin.addCommand({ id: 'elegir', name: 'Elegir qué strudel exportar', callback: () => new Elegir(plugin, 'todo').open() });
+	plugin.addCommand({ id: 'partituras-sincronizar', name: 'Sincronizar partituras (MuseScore → MusicXML)', callback: () => partituras(plugin, 'sincronizar') });
+	plugin.addCommand({ id: 'partituras-ver', name: 'Ver qué partituras sincronizaría, sin convertir nada', callback: () => partituras(plugin, 'ver') });
+	plugin.addCommand({ id: 'partituras-reconvertir', name: 'Reconvertir todas las partituras (--force)', callback: () => partituras(plugin, 'reconvertir') });
 	plugin.addCommand({
 		id: 'recargar',
 		name: 'Recargar el plugin (después de un cambio en plugin.js)',
@@ -345,7 +431,12 @@ function cargar(plugin) {
 		},
 	});
 	plugin.addRibbonIcon('music', 'Exportar Strudel', () => desdeLaNota(plugin, 'todo'));
+	plugin.addRibbonIcon('file-music', 'Sincronizar partituras (MuseScore → MusicXML)', () => partituras(plugin, 'sincronizar'));
 	plugin.registerMarkdownCodeBlockProcessor('exportar-strudel', (texto, el, ctx) => dibujarBloque(plugin, texto, el, ctx));
+	plugin.registerMarkdownCodeBlockProcessor('sincronizar-partituras', (texto, el) => dibujarPartituras(plugin, texto, el));
 }
 
-module.exports = { cargar, objetivoDeNota, objetivoDeBloque, candidatos, correr, archivosDelInforme };
+module.exports = {
+	cargar, objetivoDeNota, objetivoDeBloque, candidatos, correr, archivosDelInforme, partiturasDelInforme,
+	fallosDePartituras, HERRAMIENTAS,
+};
